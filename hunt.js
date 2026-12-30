@@ -1,4 +1,4 @@
-import {makeStalker} from './apparition.js?v=4'
+import {makeStalker} from './apparition.js?v=5'
 
 const silent={intensity:0,pan:0,step:false,caught:false}
 const clamp=(n,a,b)=>Math.max(a,Math.min(b,n))

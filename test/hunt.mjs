@@ -2,7 +2,7 @@
 import {strict as assert} from 'node:assert'
 import {createHunt} from '../hunt.js'
 import {creatures} from '../bestiary.mjs'
-import {Scene,MeshBasicMaterial} from '../lib/three.js?v=4'
+import {Scene,MeshBasicMaterial} from '../lib/three.js?v=5'
 
 const W=155,mid=(W-1)/2,idx=(x,z)=>mid+Math.round(x/.4)+(mid+Math.round(z/.4))*W
 const dt=.05,scene=new Scene(),material=new MeshBasicMaterial()

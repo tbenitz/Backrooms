@@ -26,8 +26,13 @@ for (let n=0; n<160; n++) {
   const w = furnish(dress(layout(seed,themeFor(level)), seed, level, 8), seed, level)
   const hidden = new Set()
   assert.equal(reachable(w, hidden).size, N*N)
-  assert(w.secrets.length >= 4)
+  assert.equal(w.secrets.length,4)
+  if(level===0){
+    assert.equal(w.props.length,8)
+    assert(w.heights.every(h=>Math.abs(h-2.7)<.01))
+  }
   for (const t of w.secrets) {
+    assert(t.depth>=24)
     assert.equal(t.entry+dirs[t.dir], t.trail.at(-1))
     assert.equal(w.steps.get(t.end), t)
     assert([2,3].includes(t.skip) || (t.skip===1 && level>=14))

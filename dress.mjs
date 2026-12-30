@@ -1,4 +1,4 @@
-import {dirs,N,gates,hub,S,X,Z} from './layout.mjs?v=4'
+import {dirs,N,gates,hub,S,X,Z} from './layout.mjs?v=5'
 export const dx=[1,0,-1,0], dz=[0,1,0,-1]
 const edges=[0,1,2,3]
 export function dress(w,seed,level,types){
@@ -23,21 +23,22 @@ export function dress(w,seed,level,types){
      trail.push(i)
    }
  }
- // Prefer passages reachable from each side of the start.
- for(let k=0;k<14;k++){
-   const source=k<4?gates[k]:sample(cells)
-   const paths=tails.filter(t=>!taken.has(t.entry)&&!t.trail.some(i=>taken.has(i))&&secrets.every(o=>span(t.entry,o.entry)>4))
-   if(!paths.length)break
-   // A panel close in plan can be dozens of turns away. Rank the
-   // first four by walking distance through actual open passages.
-   const dist=new Int16Array(links.length).fill(-1),q=[source]
-   dist[source]=0
-   if(k<4)for(const i of q)for(const j of open(i)){
-     const a=i+dirs[j]
-     if(!hub(a)&&dist[a]<0){dist[a]=dist[i]+1;q.push(a)}
-   }
-   const cost=t=>(k<4?(dist[t.entry]<0?1e4:dist[t.entry]):span(t.entry,source))+(t.trail.length===1?4:0)
-   const t=paths.reduce((a,b)=>cost(a)<cost(b)?a:b)
+ // Multi-source distances exclude shortcuts through the authored starting room.
+ const distance=new Int16Array(links.length).fill(-1),q=[...gates]
+ for(const gate of gates)distance[gate]=0
+ for(const i of q)for(const j of open(i)){
+   const to=i+dirs[j]
+   if(!hub(to)&&distance[to]<0){distance[to]=distance[i]+1;q.push(to)}
+ }
+ for(const t of tails){
+   t.depth=distance[t.entry]
+   t.score=Math.min(48,t.depth)+rand()*19+Math.min(4,t.trail.length)*3
+ }
+ tails.sort((a,b)=>b.score-a.score)
+ for(const spacing of [12,6,0])for(const t of tails){
+   if(secrets.length===4)break
+   if(t.depth<24||taken.has(t.entry)||t.trail.some(i=>taken.has(i))||
+     secrets.some(o=>span(t.entry,o.entry)<spacing))continue
    const {entry,dir,trail,end}=t
    const face=(open(end)[0]+2)%4
    Object.assign(t,{x:(X(entry)+dx[dir]*.5)*S,z:(Z(entry)+dz[dir]*.5)*S,
@@ -66,18 +67,18 @@ export function dress(w,seed,level,types){
  }
  const dark=new Float32Array(N*N),lamps=new Uint8Array(N*N),vents=[],outlets=[]
  const patches=[]
- for(let n=0;n<17;n++){
-   const i=n<4?gates[n]+dirs[n]*5:sample(cells)
+ for(let n=0;n<(level===0?10:17);n++){
+   const i=level!==0&&n<4?gates[n]+dirs[n]*5:sample(cells)
    patches.push([i,3+rand()*3.4])
  }
  for(const i of cells){
    for(const [p,r] of patches)dark[i]=Math.max(dark[i],Math.min(1,(r-span(p,i))*.58))
-   if(gates.includes(i))dark[i]=0
+   if(gates.includes(i)||level===0&&gates.some(g=>span(i,g)<5))dark[i]=0
    if(w.zones[i]===3&&gates.some(g=>span(i,g)<4))dark[i]*=.17
  }
  for(const t of secrets)for(const i of t.trail)dark[i]=1
  for(const i of cells){
-   const light=(!((X(i)+Z(i))&1)&&rand()<.73)||gates.includes(i)||rand()<.07
+   const light=(!((X(i)+Z(i))&1)&&rand()<(level===0?.91:.73))||gates.includes(i)||rand()<.07
    if(light&&dark[i]<rand())lamps[i]=rand()<.17?2:1
    else if(rand()<.069&&!steps.has(i))vents.push(i)
    if(!taken.has(i)&&closed(i).length&&rand()<.116)outlets.push({i,j:sample(closed(i))})

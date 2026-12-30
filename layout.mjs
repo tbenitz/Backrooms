@@ -113,6 +113,22 @@ export function layout(seed,theme=0){
      if(a!==b||doors>0){parents[b]=a;connect(i,d);doors--}
    }
  }
+ if(theme===0){
+   // Unfinished suites. Remove stretches of partition around a corner,
+   // leaving walls that stop mid-room under one continuous ceiling grid.
+   for(let a=0;a<132;a++){
+     const start=id(int(53)-27,int(53)-27), d=pick([1,N]),side=d===1?N:1
+     const length=2+int(4)
+     for(let n=0;n<length;n++){
+       const i=start+d*n
+       if([i,i+side,i+d,i+d+side].some(hub))break
+       connect(i,d);connect(i+side,d);connect(i,side)
+       if(n===1&&rand()<.41&&!pillars.includes(i+d+side))pillars.push(i+d+side)
+     }
+   }
+   heights.fill(2.7)
+   for(const room of rooms)room.height=2.7
+ }
  gates.forEach((i,j)=>connect(i,-dirs[j]))
  function distances(start){
    const dist=new Int32Array(links.length).fill(-1),q=[start];dist[start]=0

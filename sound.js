@@ -3,7 +3,7 @@
 let ac, master, room, noise, hum, fan, pressure, wire
 // Surface, dry-step level, reflection gain, decay, cutoff, mains, air, low bed.
 const spaces = [
-  [0,.34,.10,.19,1250,1.00,1.0,1.0], // offices
+  [0,.34,.10,.19,1250,1.48,.87,.91], // offices
   [1,.30,.35,.57,3250,.24,1.5,.62], // pool
   [0,.31,.14,.30,1680,.44,.5,.73], // hotel
   [2,.37,.28,.53,2370,.62,1.4,1.12], // garage
@@ -127,6 +127,7 @@ export function startSound(on) {
     return
   }
   prepareFootsteps()
+  loadEffects()
   ac.resume().catch(()=>{})
   target(master,.7,.07)
 }
@@ -300,12 +301,11 @@ export function updateSound(dt,darkness,nearSecret,scares,pan=0) {
     target(hum,(.026-.021*darkness)*mains,.31)
     target(fan,(.078+.046*darkness)*air,.5)
     target(pressure,(.014+.058*darkness)*rumble,.83)
-    target(wire,.001+.019*nearSecret,.34)
+    target(wire,.001+.006*nearSecret,.34)
   }
   if(nearSecret>.24&&hintIn<=0) {
-    hintIn=2.4-1.4*nearSecret
-    play('sine',660,628,.023*nearSecret,1.12,.014,pan)
-    play('sine',493,486,.016*nearSecret,.72,.02,pan*.7,.2)
+    hintIn=rnd(2.2,3.1)
+    play('noise',1370,660,.039*nearSecret,1.8,.34,pan,0,.82)
   }
   if(!scares) { inDark=false; return }
   if(!inDark && darkness>.62) {
@@ -321,4 +321,54 @@ export function updateSound(dt,darkness,nearSecret,scares,pan=0) {
     play('sine',hz*2.006,hz*(2+.11*darkness),a*.45,10,3.7,.53,1.06)
     chordIn=rnd(7,11)-darkness*2.5
   }
+}
+
+// Dry mono effects use the same reflection network as the footsteps.
+// The room determines the echo and the actor's position gives the pan.
+const effects=new Map()
+async function loadEffects(){
+  for(const name of ['slam','snarl']){
+    if(effects.has(name))continue
+    effects.set(name,null)
+    try{
+      const r=await fetch(new URL('./audio/'+name+'.ogg',import.meta.url))
+      if(!r.ok)throw Error(r.status)
+      effects.set(name,await ac.decodeAudioData(await r.arrayBuffer()))
+    }catch(e){effects.delete(name);console.warn('Effect unavailable',name,e)}
+  }
+}
+function impact(name,volume,pan,rate){
+  const buffer=effects.get(name)
+  if(!buffer||voices.size>=45)return
+  const sample=ac.createBufferSource(),g=gain(volume),p=ac.createStereoPanner()
+  sample.buffer=buffer;sample.playbackRate.value=rate;p.pan.value=pan
+  sample.connect(g).connect(p).connect(room)
+  voices.add(sample)
+  sample.onended=()=>{sample.disconnect();g.disconnect();p.disconnect();voices.delete(sample)}
+  sample.start()
+}
+let lastHit=-1
+export function startle(kind,pan){
+  if(!audible||paused)return
+  if(kind==='step'){
+    step(spaces[theme][0],rnd(.28,.4),pan,rnd(.64,.89),0,3800)
+    return
+  }
+  if(kind==='rustle'){
+    play('noise',2073,386,.105,.38,.056,pan,0,.74)
+    target(hum,.002,.045);sampleIn=.37
+    return
+  }
+  if(ac.currentTime-lastHit<.88)return
+  lastHit=ac.currentTime;eventIn=rnd(6,10);chordIn=rnd(3,6)
+  if(kind==='slam'){
+    impact('slam',.6,pan,rnd(.67,1.06))
+    knock(pan,.04,.116);knock(.58*pan,.31,.045)
+  }else{
+    const whisper=kind==='gasp'
+    const rate=[.72,.53,.89,.61,.5,1.17,1.34,.56,.91,.69,1.12,.6,.73,.84,1.26,.54][theme]
+    impact('snarl',whisper?.26:.47,pan,rate*rnd(.91,1.09)*(whisper?.8:1))
+    play('noise',whisper?310:956,whisper?2170:151,.19,.93,whisper?.22:.017,pan,0,.57)
+  }
+  play('sine',112,36,.144,.96,.012,pan*.3)
 }

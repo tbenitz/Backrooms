@@ -2,5 +2,5 @@
   "name": "backrooms",
   "private": true,
   "type": "module",
-  "scripts": { "test": "node test/world.mjs && node test/hunt.mjs" }
+  "scripts": { "test": "node test/world.mjs && node test/hunt.mjs && node test/frights.mjs" }
 }

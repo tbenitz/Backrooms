@@ -1,10 +1,10 @@
-import {X,Z,id,dirs,N,S,gates,hub} from './layout.mjs?v=4'
-import {dx,dz} from './dress.mjs?v=4'
+import {X,Z,id,dirs,N,S,gates,hub} from './layout.mjs?v=5'
+import {dx,dz} from './dress.mjs?v=5'
 // Keep theme ids independent of progression so art and behaviour stay paired.
 export const order=[0,6,7,1,2,8,3,9,5,10,11,12,4,13,14,15]
 export const themeFor=n=>order[n]
 export const floors=[
- ['The Offices','Follow the chimes through the yellow rooms. Find a green exit or an amber seam.'],
+ ['The Offices','Damp carpet. Yellow wallpaper. The lights have been buzzing for days. Look for a green exit.'],
  ['Poolrooms','Cross shallow water between bright arches. Listen for splashes beyond the tile.'],
  ['Hotel Marlow','Torn wallpaper, abandoned luggage and a red carpet that leads past the same door.'],
  ['Lower Parking','Use the cars as cover as you move between the painted bays.'],
@@ -68,7 +68,7 @@ export function furnish(w,seed,level){
  props.length=0
  const far=[],fixtures=w.fixtures=[]
  for(let i=0;i<N*N;i++){
-   if(hub(i)||occupied.has(i))continue
+   if(hub(i)||occupied.has(i)||theme===0&&Math.hypot(X(i),Z(i))<16)continue
    for(let j=0;j<4;j++){
      if((links[i]>>j&1)||hub(i+dirs[j]))continue
      const depth=sight(i,(j+2)%4)
@@ -84,7 +84,7 @@ export function furnish(w,seed,level){
    if(occupied.has(i)||props.some(p=>Math.hypot(X(i)-X(p.i),Z(i)-Z(p.i))<5))continue
    set(props,i,j,mix[(props.length+level)%mix.length])
    lamps[i]=rnd()<.32?2:1
-   if(props.length>=44)break
+   if(props.length>=(theme===0?8:44))break
  }
  if(theme){
 

@@ -4,7 +4,9 @@
 
 ## Escape
 
-The green door leads down one floor. For a shortcut, follow the chimes to a thin amber seam, press **E** and wait for the wall to rise. The stairs skip ahead up to three floors. Both routes out of the Undercroft take you to the surface. There is no automatic restart.
+The green door leads down one floor. Each floor also has four concealed stairs deep in the maze. Use **F** to inspect the walls. Stand within a metre, face a hairline crack, press **E** and wait for the wall to rise. The stairs skip ahead up to three floors. Both routes out of the Undercroft take you to the surface. There is no automatic restart.
+
+The opening floor keeps the uploaded room and extends its low ceiling through empty suites, broken partitions and rows of columns. The first stretch is clear of freestanding props. A clatter around a blind turn, a figure darting through a gap or an abrupt rush can precede a real chase. Brief sightings cannot catch you. Turn off **Flicker** to disable light cuts and camera jolts.
 
 A creature can hear, see or track you depending on its senses. If caught, you return to the floor entrance with your opened passages intact. Objects remain in place even when you walk right up to them.
 
@@ -13,7 +15,7 @@ A creature can hear, see or track you depending on its senses. If caught, you re
 | WASD / Shift | Walk / run |
 | Mouse or arrow keys | Look |
 | F | Toggle flashlight |
-| E | Use the exit or open an amber seam |
+| E | Use an exit or push a cracked wall |
 | M / H | Show map / toggle route |
 | Escape | Pause or change floors |
 
@@ -44,10 +46,10 @@ Changing floors from the menu generates a new layout. **New layout** reshuffles 
 
 Serve the repository root through GitHub Pages or a local static server. The game runs in a desktop WebGL2 browser without a build step. A worker prepares geometry and lighting for the next landing during play. The renderer groups geometry by location, shares prop meshes, renders reflections at reduced resolution and adjusts pixel count with frame rate.
 
-For optional development tests, use Node.js to run `node test/world.mjs` and `node test/hunt.mjs`. The first checks 160 generated layouts, including closed passages, exits, floor order and object placement. The second checks 16 distinct pursuit strategies, wall collision, cover and turning around obstacles.
+Run `npm test` to check the generated world, hunts and scares. The first checks 160 generated layouts, including closed passages, exits, floor order and object placement. The second checks 16 distinct pursuit strategies, wall collision, cover and turning around obstacles. The third verifies staged encounters, separation from the hunter, collision clearance and reset.
 
 ## Credits
 
 [Original Backrooms](https://sketchfab.com/3d-models/original-backrooms-e5c6b30995ff442d9852a1dd697aaef1) by [Huuxloc](https://sketchfab.com/rjh41), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The uploaded GLB remains intact. The game opens four passages, derives collisions, adjusts lighting and reuses embedded textures, vents and sockets.
 
-The environmental and creature shaders use [16 surface textures](materials/CREDITS.md). The game includes 30 footsteps excerpted from [five recordings](audio/CREDITS.md). Other sounds and music are synthesized in the browser. Three.js r169 is bundled under the MIT license in lib/LICENSE.
+The environmental and creature shaders use [16 surface textures](materials/CREDITS.md). The game includes 30 footsteps excerpted from [five recordings](audio/CREDITS.md). The metal crash and snarl were generated with OpenAI Sound and edited for the game. Other sounds and music are synthesized in the browser. Three.js r169 is bundled under the MIT license in lib/LICENSE.

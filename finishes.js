@@ -174,10 +174,6 @@ export const finishes=`
    }
    vec3 result=paint*age*energy*occ;
    result+=bulb*lamp*live;
-   if(kind>3.5&&kind<4.5){
-     float seam=1.40-abs(mod(uv.x+1.4,2.8)-1.4);
-     result+=vec3(.74,.34,.066)*(exp(-seam*13.)+float(seam<.018||y<.042));
-   }
    return result;
  }
 `

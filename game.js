@@ -1,17 +1,19 @@
-import {stage} from './stage.js?v=4'
-import {order,floors,themeFor} from './floors.mjs?v=4'
-import {createHunt} from './hunt.js?v=4'
-import {setAmbience,pursuit} from './sound.js?v=4'
-import {building,mirrorMap,passMirror,waterline,resolution,wake,oldWake} from './surfaces.js?v=4'
-import {startSound,pauseSound,silenceEvents,foot,cue,updateSound} from './sound.js?v=4'
-import {dx,dz} from './dress.mjs?v=4'
-import {build,parts} from './architecture.js?v=4'
-import {surface,clock,torch,green,weak,dip,palette} from './surfaces.js?v=4'
-import {darkness,applyLighting} from './light.js?v=4'
-import {creatures} from './bestiary.mjs?v=4'
-import {loadFinishes,shadeFoot} from './surfaces.js?v=4'
-import * as T from './lib/three.js?v=4'
-import {dirs,N,H,S,hub,id,X,Z,gates} from './layout.mjs?v=4'
+import {createFrights} from './frights.js?v=5'
+import {startle} from './sound.js?v=5'
+import {stage} from './stage.js?v=5'
+import {order,floors,themeFor} from './floors.mjs?v=5'
+import {createHunt} from './hunt.js?v=5'
+import {setAmbience,pursuit} from './sound.js?v=5'
+import {building,mirrorMap,passMirror,waterline,resolution,wake,oldWake} from './surfaces.js?v=5'
+import {startSound,pauseSound,silenceEvents,foot,cue,updateSound} from './sound.js?v=5'
+import {dx,dz} from './dress.mjs?v=5'
+import {build,parts} from './architecture.js?v=5'
+import {surface,clock,torch,green,weak,dip,palette} from './surfaces.js?v=5'
+import {darkness,applyLighting} from './light.js?v=5'
+import {creatures} from './bestiary.mjs?v=5'
+import {loadFinishes,shadeFoot,outage} from './surfaces.js?v=5'
+import * as T from './lib/three.js?v=5'
+import {dirs,N,H,S,hub,id,X,Z,gates} from './layout.mjs?v=5'
 const $=s=>document.getElementById(s),menu=$('menu'),canvas=$('view'),map=$('map'),hud=$('hud'),tip=$('tip')
 const renderer=new T.WebGLRenderer({canvas,antialias:false}),cam=new T.PerspectiveCamera(76,1,.035,65)
 cam.rotation.order='YXZ'
@@ -27,7 +29,7 @@ function resize(){
 }
 resize();onresize=resize
 const startLevel=Number(new URLSearchParams(location.search).get('floor'))
-let theme=0,home=[],hunt,material,transfer=null
+let theme=0,home=[],hunt,frights,material,transfer=null
 let scene,world,seed,level=Number.isInteger(startLevel)&&floors[startLevel]?startLevel:0,x,z,heading,pitch,steps,travel,active=false,help=false,keys={},blocks=[],walls=[],meshes=[],maps,authored=[],segments=[]
 // Read the supplied GLB's static mesh accessors and baked texture atlases.
 async function model(){
@@ -136,7 +138,7 @@ function drawMap(){
  }
  for(const [a,b,d,e] of segments){c.moveTo(a,b);c.lineTo(d,e)}
  for(const t of world.secrets)if(t.rise<2){
-   const [a,b,d,e]=t.bounds;c.moveTo(a,b);c.lineTo(d,e)
+   const u=dz[t.dir]*1.4,v=dx[t.dir]*1.4;c.moveTo(t.x-u,t.z-v);c.lineTo(t.x+u,t.z+v)
  }
  c.stroke();c.fillStyle='#77775b'
  for(const i of world.pillars)c.fillRect((X(i)-.5)*S-.34,(Z(i)-.5)*S-.34,.68,.68)
@@ -170,7 +172,7 @@ for(const [k,t] of order.entries()){
  const o=document.createElement('option');o.value=k;o.textContent=String(k).padStart(2,'0')+'   '+floors[t][0];$('floor').append(o)
 }
 let sound=true,scares=true,flicker=true
-$('scares').onclick=()=>{$('scares').textContent=(scares=!scares)?'Scares on':'Scares off';hunt?.reset();if(!scares)silenceEvents()}
+$('scares').onclick=()=>{$('scares').textContent=(scares=!scares)?'Scares on':'Scares off';hunt?.reset();frights?.reset();dip.value=1;if(!scares)silenceEvents()}
 $('flicker').onclick=()=>{$('flicker').textContent=(flicker=!flicker)?'Flicker on':'Flicker off';weak.value=1;dip.value=1}
 
 let worker,scheduled=null,prepared=null,canPrepare=true
@@ -182,7 +184,7 @@ function prefetch(n){
  if(!canPrepare||scheduled===n||n>=order.length)return
  cancelStage()
  try{
-   const job=worker=new Worker(new URL('./stage.js?v=4',import.meta.url),{type:'module'})
+   const job=worker=new Worker(new URL('./stage.js?v=5',import.meta.url),{type:'module'})
    scheduled=n
    job.onmessage=({data})=>{
      if(job!==worker)return
@@ -204,7 +206,7 @@ function generate(){
  const room=cached?.room??stage(seed,level)
  world=room.world
  if(cached)applyLighting(theme,cached.low,cached.reflected)
- hunt?.dispose()
+ hunt?.dispose();frights?.dispose()
  dispose?.()
  ;({scene,blocks,walls,meshes,dispose}=build(room,authored))
  indexBlocks()
@@ -217,6 +219,7 @@ function generate(){
  door.position.set(green.value.x-1.30*Math.sin(door.rotation.y),1.22,green.value.z-1.30*Math.cos(door.rotation.y))
  scene.add(door)
  resetPosition()
+ frights=createFrights({scene,material,theme,free,sound:startle})
  hunt=createHunt({scene,theme,material,free,grid:()=>next,W,mid,idx})
  routes()
  number=String(level).padStart(2,'0')
@@ -250,6 +253,7 @@ function descend(n){
  transfer={age:0,n,caught}
  map.hidden=true;tip.textContent=''
  pursuit(0,0,false)
+ if(caught)startle('snarl',0)
  cue(caught?'caught':'level')
 }
 function cross(dt){
@@ -270,7 +274,7 @@ function cross(dt){
    overlay=oldFrame.animate([{transform:'scale(1)',filter:'blur(0px)',opacity:1},{transform:'scale(1.13)',filter:'blur(4px)',opacity:.97,offset:.34},{transform:'scale(1.28)',filter:'blur(10px)',opacity:0}],{duration:1100,fill:'forwards'})
    overlay.onfinish=()=>oldFrame.hidden=true
    if(tr.caught){
-     resetPosition();hunt.reset();quietFor=9;target=null
+     resetPosition();hunt.reset();frights.reset();dip.value=1;quietFor=9;target=null
      announce('CAUGHT   /   Back at the entrance')
    }else if(level+tr.n>=order.length){
      // The last landing has a real ending. The selector remains available.
@@ -299,7 +303,8 @@ $('floor').onchange=()=>selectFloor(Number($('floor').value))
 function passage(t){
  const along=(x-t.x)*dx[t.dir]+(z-t.z)*dz[t.dir]
  const cross=(x-t.x)*dz[t.dir]-(z-t.z)*dx[t.dir]
- return along<=.08&&along>-1.9&&Math.abs(cross)<1.32
+ const facing=-Math.sin(heading)*dx[t.dir]-Math.cos(heading)*dz[t.dir]
+ return along<=0&&along>-.94&&Math.abs(cross)<.58&&facing>.84&&Math.abs(pitch)<1.04
 }
 function events(dt){
  const cell=id(Math.round(x/S),Math.round(z/S)),t=world.steps.get(cell)
@@ -317,7 +322,7 @@ function events(dt){
    }else{
      if(passage(s))target=s
      const u=s.x-x,v=s.z-z,d=Math.hypot(u,v)
-     const strength=(1-d/5)*(cell===s.entry||dirs.some((a,j)=>cell+a===s.entry&&(world.links[cell]>>j&1))?1:.18)
+     const strength=cell===s.entry?1-d/1.75:0
      if(strength>hint){
        hint=strength
        pan=clamp((Math.cos(heading)*u-Math.sin(heading)*v)/Math.max(d,1),-.92,.92)
@@ -352,19 +357,20 @@ function events(dt){
    const h=hunt.tick(dt,{x,z,heading,pitch,run,torch:torch.value,dark})
    pursuit(h.intensity,h.pan,h.step)
    if(h.caught){descend(0);return}
-   // Only the current resident can trigger a scare. No extra figure,
-   // camera punch, forced flash or close-up overlay.
+   // Never stage a second figure across the line of a real pursuit.
    quietFor-=dt
    const body=hunt.body
    const u=body.position.x-x,v=body.position.z-z,d=Math.hypot(u,v)
-   let seen=body.visible&&d>8&&d<21&&Math.abs(pitch)<.46&&map.hidden&&(-Math.sin(heading)*u-Math.cos(heading)*v)>.78*d
-   if(seen&&!formerView&&quietFor<=0){
-     for(let i=.16;i<d;i+=.15)if(!free(x+u*i/d,z+v*i/d,.07)){seen=false;break}
-     if(seen){cue('glimpse');quietFor=36}
+   let seen=body.visible&&d<31&&(-Math.sin(heading)*u-Math.cos(heading)*v)>.32*d
+   if(seen)for(let i=.16;i<d;i+=.15)if(!free(x+u*i/d,z+v*i/d,.07)){seen=false;break}
+   if(seen&&!formerView&&quietFor<=0&&d<21&&map.hidden){
+     startle(d<9?'gasp':'rustle',h.pan);cue('glimpse');quietFor=14
    }
    formerView=seen
+   frights.tick(dt,{x,z,heading,pitch,aspect:cam.aspect,dark},seen||h.intensity>.48||!map.hidden||!!t)
+   if(flicker)dip.value=1-.23*frights.dim
  }
- tip.textContent=near()?'E   ENTER '+destination(level+1):target?'E   PRESS THE SEAM':t?'STAIRS   /   '+destination(level+t.skip):''
+ tip.textContent=near()?'E   ENTER '+destination(level+1):target?'E   PUSH THE CRACK':t?'STAIRS   /   '+destination(level+t.skip):''
 }
 function pause(){
  active=false;keys={};menu.hidden=false;map.hidden=hud.hidden=true;tip.textContent=''
@@ -397,7 +403,7 @@ onkeydown=e=>{
  if(k==='KeyH'){help=!help;map.hidden=false}
  if(k==='KeyE'){
    if(near())descend(1)
-   else if(target&&!target.opening){target.opening=true;cue('secret');prefetch(level+target.skip)}
+   else if(target&&!target.opening&&passage(target)){target.opening=true;cue('secret');prefetch(level+target.skip)}
  }
 }
 onkeyup=e=>keys[e.code]=0
@@ -426,10 +432,14 @@ function visibility(){
 }
 function render(){
  visibility()
- if(hunt?.body.visible)shadeFoot.value.copy(hunt.body.position)
+ const spot=frights.body.position
+ outage.value[0]=spot.x;outage.value[1]=spot.z;outage.value[2]=5.6
+ outage.value[3]=scares&&flicker&&!transfer?frights.blackout:0
+ if(frights?.body.visible)shadeFoot.value.copy(frights.body.position)
+ else if(hunt?.body.visible)shadeFoot.value.copy(hunt.body.position)
  else shadeFoot.value.set(999,0,999)
  cam.position.set(x,1.58-sink+.024*Math.sin(steps*7),z)
- cam.rotation.set(pitch,heading,0,'YXZ')
+ cam.rotation.set(pitch,heading,scares&&flicker?frights.roll:0,'YXZ')
  // Planar reflection across the actual surface, clipped at the waterline.
  if((theme===1||theme===3)&&cam.position.y>waterline.value+.03){
    mirror.fov=cam.fov;mirror.updateProjectionMatrix()

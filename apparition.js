@@ -1,8 +1,8 @@
 // Geometry is baked once per articulated part. Coordinates are local to each
 // pivot, measured in metres; +Z points along the path of pursuit.
-import * as T from './lib/three.js?v=4'
-import {coloredMesh} from './architecture.js?v=4'
-import {creatures} from './bestiary.mjs?v=4'
+import * as T from './lib/three.js?v=5'
+import {coloredMesh} from './architecture.js?v=5'
+import {creatures} from './bestiary.mjs?v=5'
 
 const {sin,cos,PI,sqrt}=Math, TAU=2*PI, V=T.Vector3, up=new V(0,1,0)
 const both=[-1,1], tar=0x120f14, ink=0x31292a, bone=0xd8c49d, gold=0xc48c44,

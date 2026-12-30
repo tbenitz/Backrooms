@@ -1,5 +1,6 @@
-import {extraFinish} from './building.js?v=4'
+import {extraFinish} from './building.js?v=5'
 const sheet={value:null},letters={value:null}
+export const outage={value:new Float32Array(4)}
 export const shadeFoot={value:new T.Vector3(999,0,999)}
 export async function loadFinishes(){
  const r=await fetch('./materials/surfaces.jpg')
@@ -17,12 +18,12 @@ export async function loadFinishes(){
    const t=new T.Texture(item);t.flipY=false;t.needsUpdate=true;texture.value=t
  }
 }
-import {finishes} from './finishes.js?v=4'
+import {finishes} from './finishes.js?v=5'
 export const building={value:0},passMirror={value:0},mirrorMap={value:null},waterline={value:0}
 export const wake={value:new T.Vector3(0,0,21)},oldWake={value:new T.Vector3(0,0,21)},resolution={value:new T.Vector2()}
-import * as T from './lib/three.js?v=4'
-import {field,spill} from './light.js?v=4'
-import {N,S} from './layout.mjs?v=4'
+import * as T from './lib/three.js?v=5'
+import {field,spill} from './light.js?v=5'
+import {N,S} from './layout.mjs?v=5'
 export const clock={value:0},torch={value:0},green={value:new T.Vector3()},weak={value:1},dip={value:1},palette={value:0}
 const vertex=`
  varying vec3 v;
@@ -53,12 +54,13 @@ function grainMap(){
 }
 const noise=grainMap()
 export function surface(mode,tex,maps=[]){
- const uniforms={sheet,letters,shadeFoot,building,passMirror,mirrorMap,waterline,wake,oldWake,resolution,clock,torch,green,weak,dip,palette,atlas:{value:tex},field:{value:field},spill:{value:spill},noiseMap:{value:noise},
+ const uniforms={outage,sheet,letters,shadeFoot,building,passMirror,mirrorMap,waterline,wake,oldWake,resolution,clock,torch,green,weak,dip,palette,atlas:{value:tex},field:{value:field},spill:{value:spill},noiseMap:{value:noise},
    rug:{value:maps[3]},trim:{value:maps[2]},tiles:{value:maps[4]}}
  return new T.ShaderMaterial({side:T.DoubleSide,uniforms,vertexShader:vertex,
  defines:mode===4||mode===6?{ITEMS:1,MODE:4,ACTOR:mode===6?1:0}:{MODE:mode},fragmentShader:`
  uniform float clock,torch,weak,dip,palette;
  uniform vec3 green,shadeFoot;
+ uniform vec4 outage;
  uniform sampler2D atlas,field,spill,noiseMap,rug,trim,tiles;
  varying vec3 v;
  varying vec2 st;
@@ -86,6 +88,20 @@ export function surface(mode,tex,maps=[]){
     if(v.y>.015&&v.y<2.55&&((a.x>12.1&&a.y<1.05)||(a.y>12.05&&abs(v.x-2.8)<1.05)))discard;
     #if MODE == 0
       c=texture2D(atlas,st).rgb*1.19+vec3(.048,.038,.019);
+      // Preserve the light baked into the original upload. Add pile,
+      // uneven damp and the yellow tide line against the baseboard.
+      if(v.y<.035&&abs(n.y)>.8){
+        float fibre=texture2D(noiseMap,v.xz*.75).r;
+        vec2 patchy=texture2D(noiseMap,v.xz*.0051).gb;
+        float damp=smoothstep(.54,.84,.68*patchy.x+.32*patchy.y);
+        c*=1.+.36*(fibre-.5)-.19*damp+.09*(patchy.y-.5);
+      }else if(abs(n.y)<.5){
+        vec2 uvWall=vec2(v.x+v.z,v.y);
+        float marks=texture2D(noiseMap,uvWall*.017).g;
+        float aged=1.-smoothstep(.15,.56+.67*marks,v.y);
+        c*=1.-aged*(.04+.17*marks);
+        c*=.96+.08*texture2D(noiseMap,uvWall*.51).r;
+      }
     #elif MODE == 1
       c=vec3(.39,.34,.13);
     #else
@@ -203,12 +219,6 @@ export function surface(mode,tex,maps=[]){
         c*=.66+.34*smoothstep(0.,.18,1.-y);
         c*=mix(light,high*1.16,smoothstep(.15,.94,y));
         c*=1.-.23*irradiance.a;
-        if(kind>3.5&&kind<4.5){
-          float seam=abs(mod(u+1.4,2.8)-1.4);
-          c+=vec3(.38,.156,.021)*exp(-abs(1.4-seam)*9.);
-          if(seam>1.38||v.y<.031)c+=vec3(.78,.4,.09);
-          if(abs(seam-1.19)<.012)c*=.4;
-        }
       }
       vec2 phosphor=texture2D(spill,(v.xz+n.xz*.32)/${(N*S).toFixed(2)}+.5).rg;
       float dy=v.y-phosphor.y*2.;
@@ -220,8 +230,30 @@ export function surface(mode,tex,maps=[]){
      float fall=exp(-dot(dist,dist)*2.76);
      c*=1.-.71*fall;
    }
+   // The lamps nearest the sound fail together. A hand torch is on
+   // a separate circuit and still illuminates the affected surfaces.
+   if(outage.w>.001){
+     float bank=1.-smoothstep(outage.z*.42,outage.z,length(v.xz-outage.xy));
+     c*=1.-outage.w*bank;
+   }
    float beam=1.-smoothstep(.125,.36,length(normalize(eye).xy));
    c+=torch*beam*(.65*c+vec3(.385,.36,.28))*shine/(1.+.042*d*d);
+   #if MODE == 3
+   // A torn edge catches a grazing flashlight. At corridor distances
+   // the panel has exactly the same finish as the wall on either side.
+   if(st.x>3.5&&st.x<4.5&&d<4.3){
+     float h=v.y;
+     vec4 chip=abs(fract(h*vec4(1.36,3.13,9.73,26.7))-.5)-.25;
+     float drift=dot(chip,vec4(.113,.062,.026,.008));
+     float split=(abs(n.x)>.7?local.y:local.x)-drift;
+     float nearWall=(1.-smoothstep(1.3,4.3,d))*(1.-smoothstep(1.69,2.18,h));
+     float tear=1.-smoothstep(.002,.009,abs(split));
+     float fork=abs(split-.34*(h-1.06)+.027*chip.y+.01*chip.z);
+     tear=max(tear,(1.-smoothstep(.001,.005,fork))*smoothstep(1.06,1.08,h)*(1.-smoothstep(1.1,1.41,h)));
+     c*=1.-(.57*tear+.12*exp(-abs(split)*22.))*nearWall;
+     c+=vec3(.33,.3,.2)*nearWall*(.22+torch*beam)*exp(-abs(split-.012)*218.);
+   }
+   #endif
    c+=vec3(.04,.48,.25)*exp(-1.15*distance(v,green));
    c*=mix(vec3(1.),vec3(.88,.967,1.13),palette);
    vec3 haze=building==1.?vec3(.46,.701,.752):building==10.?vec3(.44,.579,.47):building==11.?vec3(.37,.456,.536):building==13.?vec3(.09,.082,.108):building==3.?vec3(.071,.093,.118):building==4.?vec3(.22,.115,.056):vec3(.105,.093,.055);

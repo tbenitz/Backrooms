@@ -150,10 +150,6 @@ export const extraFinish=`
      energy=max(energy,.32);
    }
    vec3 result=wall*occlusion*energy*(.882+.205*wear)+glow*live*lamp;
-   if(kind>3.5&&kind<4.5){
-     float seam=1.4-abs(mod(uv.x+1.4,2.8)-1.4);
-     result+=vec3(.83,.385,.053)*(exp(-seam*12.)+float(seam<.024||y<.04));
-   }
    return result;
  }
 `
