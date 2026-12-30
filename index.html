@@ -1,0 +1,31 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Backrooms • Level 0</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#141408;color:#fff9d9;font:14px system-ui;overflow:hidden;user-select:none}
+#view,#shade,main{position:fixed;inset:0;width:100%;height:100%}
+#shade{background:radial-gradient(ellipse,transparent 40%,#140e0066 100%);pointer-events:none}
+main{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;padding:6vw;background:linear-gradient(90deg,#100f05ed,#15120588 44%,transparent 85%)}
+small,#hud,#tip,footer{font: bold 12px monospace;letter-spacing:1.6px;text-transform:uppercase}
+small{color:#ffda58}small:before{content:'';display:inline-block;background:#ffda58;width:26px;height:9px;margin-right:12px}
+h1{font:1000 clamp(38px,8vw,125px)/1 Arial;letter-spacing:-.078em;margin:20px 0 10px}
+p{max-width:410px;line-height:1.6;margin:5px 0 22px;color:#eee9ce}
+button{cursor:pointer;color:inherit;background:#17140999;border:1px solid #fff6;padding:14px 20px;font:bold 14px system-ui;border-radius:3px}
+button:first-child{background:#ffdc5d;color:#171303;border-color:#ffdc5d}button:hover{background:white;color:#111}
+nav{display:flex;gap:10px;flex-wrap:wrap}
+#keys{font:13px/2 monospace;margin-top:24px;color:#e6dfbf}b{color:white}
+footer{position:absolute;bottom:4%;color:#c1bc99;font-size:10px}a{color:inherit}
+#hud,#tip{position:absolute;top:4%;left:3%;text-shadow:0 1px 4px black;pointer-events:none}
+#tip{left:50%;transform:translateX(-50%);top:auto;bottom:6%;background:#131204cc;padding:10px;white-space:nowrap}
+#tip:empty{display:none}
+#map{position:absolute;right:3vw;top:4vh;width:min(88vw,85vh);background:#15160ff5;border:1px solid #eee4;pointer-events:none}
+[hidden]{display:none!important}
+@media(max-height:500px){footer,#keys{display:none}}
+</style></head><body>
+<canvas id="view"></canvas><div id="shade"></div><div id="hud" hidden></div>
+<canvas id="map" width="780" height="814" hidden></canvas><div id="tip"></div>
+<main id="menu"><small id="label">LEVEL 00 &nbsp; / &nbsp; LOADING THE FLOOR</small>
+<h1>BACKROOMS</h1><p id="intro">Four openings lead out of the original rooms. Find the green exit to descend, or wander as long as you like.</p>
+<nav><button disabled id="play">Enter floor →</button><button disabled id="new">New layout</button><button id="audio">Sound on</button></nav>
+<div id="keys"><b>WASD</b> Move · <b>Mouse / Arrows</b> Look · <b>Shift</b> Run<br><b>F</b> Flashlight · <b>M</b> Map · <b>H</b> Route · <b>Esc</b> Pause</div>
+<footer>Adapted from <a href="https://sketchfab.com/3d-models/original-backrooms-e5c6b30995ff442d9852a1dd697aaef1">Original Backrooms by Huuxloc</a> · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a></footer></main>
+<script type="module" src="./game.js"></script></body></html>
