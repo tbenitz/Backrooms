@@ -1,6 +1,6 @@
 // Small, self-contained sights in the maze. All geometry is in metres relative
 // to a wall. The game batches these primitives and supplies the room lighting.
-import * as T from './lib/three.js?v=5'
+import * as T from './lib/three.js?v=6'
 
 export const names = [
   'Off the hook', 'Closed circuit', 'Waiting room', 'One item',

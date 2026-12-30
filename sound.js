@@ -248,11 +248,6 @@ export function cue(name) {
       play('sine',147,132,.018,1.71,.31,-side)
       eventIn=12;chordIn=4
       break
-    case 'caught':
-      play('sine',134,58,.085,2.1,.17)
-      play('noise',876,188,.047,1.86,.15,side)
-      eventIn=12;chordIn=5
-      break
     case 'flicker':
       play('noise',3820,1300,.071,.08,.003,side)
       play('triangle',217,99,.037,.18,.006,side,.085)
@@ -350,6 +345,22 @@ function impact(name,volume,pan,rate){
 let lastHit=-1
 export function startle(kind,pan){
   if(!audible||paused)return
+  if(kind==='echo'){
+    // A second walker takes two or three strides and stops.
+    const n=Math.random()<.5?2:3
+    for(let j=0;j<n;j++)step(spaces[theme][0],.29-.045*j,pan*(1-.34*j),rnd(.65,.86),.31*j,2100)
+    return
+  }
+  if(kind==='scrape'){
+    play('noise',rnd(830,1230),315,.125,.88,.13,pan,0,3.4)
+    knock(pan,.68,.052)
+    return
+  }
+  if(kind==='breath'){
+    play('noise',580,1680,.086,1.25,.52,pan,.03,1.2)
+    play('noise',840,330,.091,1.6,.23,pan*.74,.94,.84)
+    return
+  }
   if(kind==='step'){
     step(spaces[theme][0],rnd(.28,.4),pan,rnd(.64,.89),0,3800)
     return

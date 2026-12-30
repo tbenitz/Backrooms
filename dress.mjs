@@ -1,4 +1,4 @@
-import {dirs,N,gates,hub,S,X,Z} from './layout.mjs?v=5'
+import {dirs,N,gates,hub,S,X,Z} from './layout.mjs?v=6'
 export const dx=[1,0,-1,0], dz=[0,1,0,-1]
 const edges=[0,1,2,3]
 export function dress(w,seed,level,types){

@@ -1,4 +1,4 @@
-import {X,Z,N,S,hub} from './layout.mjs?v=5'
+import {X,Z,N,S,hub} from './layout.mjs?v=6'
 
 // Fixed, measured assemblies in each landing. All dimensions are metres.
 // Keep a cross aisle and the four exit paths open through each arrangement.

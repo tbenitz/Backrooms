@@ -6,9 +6,9 @@
 
 The green door leads down one floor. Each floor also has four concealed stairs deep in the maze. Use **F** to inspect the walls. Stand within a metre, face a hairline crack, press **E** and wait for the wall to rise. The stairs skip ahead up to three floors. Both routes out of the Undercroft take you to the surface. There is no automatic restart.
 
-The opening floor keeps the uploaded room and extends its low ceiling through empty suites, broken partitions and rows of columns. The first stretch is clear of freestanding props. A clatter around a blind turn, a figure darting through a gap or an abrupt rush can precede a real chase. Brief sightings cannot catch you. Turn off **Flicker** to disable light cuts and camera jolts.
+The opening floor keeps the uploaded room and extends its low ceiling through empty suites, broken partitions and rows of columns. The first stretch is clear of freestanding props. Look for a head or shoulder leaning around a doorway. Staring can make the figure draw back. Sometimes there is only the sound of an extra pair of footsteps. Turn off **Flicker** to disable light cuts and camera jolts.
 
-A creature can hear, see or track you depending on its senses. If caught, you return to the floor entrance with your opened passages intact. Objects remain in place even when you walk right up to them.
+A creature can hear, see or track you depending on its senses. Encounters are nonlethal. Creatures keep their centre at least eight metres away and withdraw if you approach. They cannot send you back to the entrance or change floors. Objects remain in place even when you walk right up to them.
 
 | Key | Action |
 |---|---|
@@ -23,30 +23,30 @@ Changing floors from the menu generates a new layout. **New layout** reshuffles 
 
 ## Field guide
 
-| Floor | Resident | Escape tactic |
+| Floor | Resident | What to watch for |
 |---|---|---|
-| [00 · The Offices](https://tbenitz.github.io/Backrooms/?floor=0) | The Usher | Break sight around two corners and switch off your light. |
-| [01 · Night Shift](https://tbenitz.github.io/Backrooms/?floor=1) | The Stapler | Break its steady line of sight before the mantis springs. |
-| [02 · Executive Suite](https://tbenitz.github.io/Backrooms/?floor=2) | The Director | Look away from the antlers before your stare provokes a chase. |
-| [03 · Poolrooms](https://tbenitz.github.io/Backrooms/?floor=3) | Rippleback | Stop moving until the ripples fade, then wade away slowly. |
-| [04 · Hotel Marlow](https://tbenitz.github.io/Backrooms/?floor=4) | The Widow | Keep her in view while you back toward an exit. |
-| [05 · Last Platform](https://tbenitz.github.io/Backrooms/?floor=5) | The Turnstile Choir | Hold your flashlight on the swarm until the rats scatter. |
-| [06 · Lower Parking](https://tbenitz.github.io/Backrooms/?floor=6) | Slipjaw | Walk between parked cars to leave no fresh sprint trail. |
-| [07 · Wash & Fold](https://tbenitz.github.io/Backrooms/?floor=7) | The Fold | It copies your pace a second late, so double back around machines. |
-| [08 · Closed Stacks](https://tbenitz.github.io/Backrooms/?floor=8) | Booklight | Lure the moth with your beam, then leave that spot in darkness. |
-| [09 · Glasshouse](https://tbenitz.github.io/Backrooms/?floor=9) | Trellis | Stay beneath working grow lights to keep the spider at bay. |
-| [10 · Deep Freeze](https://tbenitz.github.io/Backrooms/?floor=10) | Rimejaw | Step behind cover during the bear’s windup to dodge its straight charge. |
-| [11 · Night Ward](https://tbenitz.github.io/Backrooms/?floor=11) | The Orderly | Walk quietly past this blind listener and avoid sprinting in its ward. |
-| [12 · Steam Works](https://tbenitz.github.io/Backrooms/?floor=12) | The Stoker | Pass the crab when it pauses to vent its boiler. |
-| [13 · Screen Six](https://tbenitz.github.io/Backrooms/?floor=13) | Afterimage | Flash your light briefly to stun it, then switch off immediately. |
-| [14 · After Hours](https://tbenitz.github.io/Backrooms/?floor=14) | Aisle Runner | Change direction suddenly when the bird races to cut you off. |
-| [15 · The Undercroft](https://tbenitz.github.io/Backrooms/?floor=15) | The Coil | Keep your distance when it coils and retreat during its recovery. |
+| [00 · The Offices](https://tbenitz.github.io/Backrooms/?floor=0) | The Usher | Watch the edges of the yellow walls. It watches back. |
+| [01 · Night Shift](https://tbenitz.github.io/Backrooms/?floor=1) | The Stapler | It holds still before springing across the empty desks. |
+| [02 · Executive Suite](https://tbenitz.github.io/Backrooms/?floor=2) | The Director | Hold its gaze and the antlers start moving again. |
+| [03 · Poolrooms](https://tbenitz.github.io/Backrooms/?floor=3) | Rippleback | Stand still in the water. It moves when you do. |
+| [04 · Hotel Marlow](https://tbenitz.github.io/Backrooms/?floor=4) | The Widow | She moves between doorways when you turn your back. |
+| [05 · Last Platform](https://tbenitz.github.io/Backrooms/?floor=5) | The Turnstile Choir | Keep your flashlight on the swarm to scatter it. |
+| [06 · Lower Parking](https://tbenitz.github.io/Backrooms/?floor=6) | Slipjaw | It follows the trail your shoes leave when you run. |
+| [07 · Wash & Fold](https://tbenitz.github.io/Backrooms/?floor=7) | The Fold | It retraces your steps about a second behind you. |
+| [08 · Closed Stacks](https://tbenitz.github.io/Backrooms/?floor=8) | Booklight | The moth follows your flashlight, then drifts through the dark. |
+| [09 · Glasshouse](https://tbenitz.github.io/Backrooms/?floor=9) | Trellis | The spider stirs where the grow lights go out. |
+| [10 · Deep Freeze](https://tbenitz.github.io/Backrooms/?floor=10) | Rimejaw | It pauses, then runs in a straight line through the cold. |
+| [11 · Night Ward](https://tbenitz.github.io/Backrooms/?floor=11) | The Orderly | This blind listener follows footsteps, especially when you run. |
+| [12 · Steam Works](https://tbenitz.github.io/Backrooms/?floor=12) | The Stoker | Watch for the pauses between bursts of boiler pressure. |
+| [13 · Screen Six](https://tbenitz.github.io/Backrooms/?floor=13) | Afterimage | A brief flash stills it. A steady beam draws it out. |
+| [14 · After Hours](https://tbenitz.github.io/Backrooms/?floor=14) | Aisle Runner | It anticipates your turns and crosses the aisle ahead. |
+| [15 · The Undercroft](https://tbenitz.github.io/Backrooms/?floor=15) | The Coil | It coils, darts forward and rests between sudden movements. |
 
 ## Running and testing
 
 Serve the repository root through GitHub Pages or a local static server. The game runs in a desktop WebGL2 browser without a build step. A worker prepares geometry and lighting for the next landing during play. The renderer groups geometry by location, shares prop meshes, renders reflections at reduced resolution and adjusts pixel count with frame rate.
 
-Run `npm test` to check the generated world, hunts and scares. The first checks 160 generated layouts, including closed passages, exits, floor order and object placement. The second checks 16 distinct pursuit strategies, wall collision, cover and turning around obstacles. The third verifies staged encounters, separation from the hunter, collision clearance and reset.
+Run `npm test` to check the generated world, hunts and scares. The first checks 160 generated layouts, including closed passages, exits, floor order and object placement. The second checks all 16 residents against the distance limit with stationary and moving players. The third checks six visual encounter types, corner occlusion, sound panning and reset behavior.
 
 ## Credits
 

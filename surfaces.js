@@ -1,7 +1,38 @@
-import {extraFinish} from './building.js?v=5'
+import {extraFinish} from './building.js?v=6'
 const sheet={value:null},letters={value:null}
 export const outage={value:new Float32Array(4)}
 export const shadeFoot={value:new T.Vector3(999,0,999)}
+// One small height map of the posed rig. The same projection gives both
+// joint self-shadow and a soft moving silhouette under the resident.
+const castMap={value:null}
+let target,depth
+export function castResident(renderer,actor,cam,material){
+ if(!actor){
+   shadeFoot.value.set(999,0,999);castMap.value=null
+   return
+ }
+ if(!target){
+   target=new T.WebGLRenderTarget(192,192)
+   depth=new T.ShaderMaterial({side:T.DoubleSide,uniforms:{shadeFoot},vertexShader:`
+     uniform vec3 shadeFoot;
+     varying float height;
+     void main(){
+       vec3 p=(modelMatrix*vec4(position,1.)).xyz-shadeFoot;
+       height=clamp((p.y+.1)*.3,.01,.99);
+       gl_Position=vec4((p.xz-p.y*vec2(.36,.23))/3.,1.-2.*height,1.);
+     }`,fragmentShader:`
+     varying float height;
+     void main(){gl_FragColor=vec4(height,0.,0.,1.);}
+   `})
+ }
+ shadeFoot.value.copy(actor.position)
+ actor.traverse(o=>{if(o.isMesh)o.material=depth})
+ renderer.setRenderTarget(target)
+ renderer.render(actor,cam)
+ renderer.setRenderTarget(null)
+ actor.traverse(o=>{if(o.isMesh)o.material=material})
+ castMap.value=target.texture
+}
 export async function loadFinishes(){
  const r=await fetch('./materials/surfaces.jpg')
  if(!r.ok)throw Error('Surface atlas unavailable')
@@ -18,12 +49,12 @@ export async function loadFinishes(){
    const t=new T.Texture(item);t.flipY=false;t.needsUpdate=true;texture.value=t
  }
 }
-import {finishes} from './finishes.js?v=5'
+import {finishes} from './finishes.js?v=6'
 export const building={value:0},passMirror={value:0},mirrorMap={value:null},waterline={value:0}
 export const wake={value:new T.Vector3(0,0,21)},oldWake={value:new T.Vector3(0,0,21)},resolution={value:new T.Vector2()}
-import * as T from './lib/three.js?v=5'
-import {field,spill} from './light.js?v=5'
-import {N,S} from './layout.mjs?v=5'
+import * as T from './lib/three.js?v=6'
+import {field,spill} from './light.js?v=6'
+import {N,S} from './layout.mjs?v=6'
 export const clock={value:0},torch={value:0},green={value:new T.Vector3()},weak={value:1},dip={value:1},palette={value:0}
 const vertex=`
  varying vec3 v;
@@ -54,14 +85,14 @@ function grainMap(){
 }
 const noise=grainMap()
 export function surface(mode,tex,maps=[]){
- const uniforms={outage,sheet,letters,shadeFoot,building,passMirror,mirrorMap,waterline,wake,oldWake,resolution,clock,torch,green,weak,dip,palette,atlas:{value:tex},field:{value:field},spill:{value:spill},noiseMap:{value:noise},
+ const uniforms={castMap,outage,sheet,letters,shadeFoot,building,passMirror,mirrorMap,waterline,wake,oldWake,resolution,clock,torch,green,weak,dip,palette,atlas:{value:tex},field:{value:field},spill:{value:spill},noiseMap:{value:noise},
    rug:{value:maps[3]},trim:{value:maps[2]},tiles:{value:maps[4]}}
  return new T.ShaderMaterial({side:T.DoubleSide,uniforms,vertexShader:vertex,
  defines:mode===4||mode===6?{ITEMS:1,MODE:4,ACTOR:mode===6?1:0}:{MODE:mode},fragmentShader:`
  uniform float clock,torch,weak,dip,palette;
  uniform vec3 green,shadeFoot;
  uniform vec4 outage;
- uniform sampler2D atlas,field,spill,noiseMap,rug,trim,tiles;
+ uniform sampler2D castMap,atlas,field,spill,noiseMap,rug,trim,tiles;
  varying vec3 v;
  varying vec2 st;
  #ifdef ITEMS
@@ -129,17 +160,45 @@ export function surface(mode,tex,maps=[]){
       // Keep grain attached to the object, including every moving joint.
       vec2 grainUV=vec2(modelPoint.x+modelPoint.z*.62,modelPoint.y+modelPoint.z*.53);
       #if ACTOR == 1
-        float id=building==10.||building==15.?13.:building==4.||building==0.?14.:building==1.||building==11.||building==12.?15.:12.;
-        vec3 hide=samplePhoto(id,grainUV*1.41);
-        float bump=dot(hide,vec3(.29,.58,.13));
-        float fine=samplePhoto(15.,grainUV*2.3).g;
-        vec3 axis=normalize(cameraPosition-v);
-        float broad=pow(max(0.,dot(normal,normalize(axis+vec3(-.24,.75,.22)))),14.);
-        float oil=(building==1.||building==12.||building==15.?.48:.20);
-        vec3 side=vec3(.435,.49,.555)*pow(1.-abs(dot(normal,axis)),2.8);
-        c*=.64+.47*bump+.31*fine;
-        c+=light*(side*.49+vec3(.85,.9,1.)*oil*broad*(.42+.92*bump));
-        c+=vec3(.019,.012,.009)*(1.-diff);
+        // Layer scanned hide, oxidized metal, bark or woven cloth with
+        // a roughness field. Texture coordinates stay on each local joint.
+        float id=building==10.||building==15.?13.:building==4.||building==0.?14.:building==1.||building==11.||building==12.?15.:building==9.||building==2.||building==7.?11.:12.;
+        vec3 hide=samplePhoto(id,grainUV*.69);
+        vec3 pores=samplePhoto(12.,grainUV*2.18);
+        float relief=dot(hide,vec3(.32,.53,.15))+.46*pores.g;
+        vec3 dx=dFdx(v),dz=dFdy(v);
+        vec3 s=cross(dz,normal),t=cross(normal,dx);
+        float det=dot(dx,s);
+        vec3 slope=sign(det)*(dFdx(relief)*s+dFdy(relief)*t);
+        vec3 micro=normalize(max(abs(det),.0000003)*normal-.009*slope);
+        vec3 view=normalize(cameraPosition-v);
+        vec3 key=normalize(vec3(.36,1.,.23));
+        float lambert=max(0.,dot(micro,key));
+        float gloss=clamp(.12+.47*pores.g+.18*hide.g,.1,.91);
+        if(building==1.||building==15.||building==12.)gloss+=.17;
+        vec3 halfV=normalize(view+key);
+        float spec=pow(max(0.,dot(micro,halfV)),12.+60.*gloss);
+        float rim=pow(1.-clamp(abs(dot(micro,view)),0.,1.),3.7);
+        vec2 proj=(v.xz-shadeFoot.xz-v.y*vec2(.36,.23))/6.+.5;
+        float blocker=texture2D(castMap,proj).r;
+        float lit=1.-.62*smoothstep(.022,.075,blocker-(v.y+.1)*.30);
+        float lum=mix(light,high,.56);
+        // The scanned room is lit in its own atlas, outside the procedural
+        // light bake. Match its diffuse bounce when crossing the four gates.
+        if(building==0.){
+          float hub=1.-smoothstep(11.4,13.6,max(abs(v.x),abs(v.z)));
+          lum=mix(lum,.92+.12*cos(v.x*1.14)*cos(v.z*1.14),hub);
+        }
+        float level=dot(base.rgb,vec3(.28,.62,.10));
+        vec3 albedo=mix(base.rgb,vec3(level),.3);
+        albedo*=.48+min(1.19,relief*.88)+.24*(hide-vec3(hide.g));
+        vec3 warm=vec3(1.,.937,.79);
+        c=albedo*(vec3(.33,.318,.285)+warm*lit*(.32+.67*lambert))*lum;
+        c+=lum*(vec3(.44,.53,.63)*rim*(.18+gloss*.28)+warm*spec*gloss*lit*.68);
+        c*=.61+.39*smoothstep(0.,.24,v.y);
+        c+=base.rgb*base.a*(.48+.14*lit+.25*torch);
+        float lampFacing=max(0.,dot(micro,view));
+        shine=.24+.73*lampFacing+.76*pow(lampFacing,36.)*gloss;
       #else
         float scratch=samplePhoto(3.,grainUV*2.).g;
         c*=.876+.413*scratch;
@@ -227,8 +286,15 @@ export function surface(mode,tex,maps=[]){
    #endif
    if(v.y>=-.02&&v.y<.255&&abs(n.y)>.81){
      vec2 dist=v.xz-shadeFoot.xz;
-     float fall=exp(-dot(dist,dist)*2.76);
-     c*=1.-.71*fall;
+     if(max(abs(dist.x),abs(dist.y))<2.8){
+       vec2 p=(dist-v.y*vec2(.36,.23))/6.+.5;
+       float hit=0.;
+       for(int k=-1;k<=1;k++)for(int j=-1;j<=1;j++){
+         float h=texture2D(castMap,p+vec2(float(k),float(j))*.0105).r;
+         hit+=smoothstep(.019,.063,h-v.y*.30);
+       }
+       c*=1.-.32*exp(-dot(dist,dist)*2.36)-.047*hit;
+     }
    }
    // The lamps nearest the sound fail together. A hand torch is on
    // a separate circuit and still illuminates the affected surfaces.

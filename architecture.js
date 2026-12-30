@@ -1,13 +1,13 @@
-import * as T from './lib/three.js?v=5'
-import {dirs,N,H,S,X,Z,hub} from './layout.mjs?v=5'
-import {dx,dz} from './dress.mjs?v=5'
-import {surface} from './surfaces.js?v=5'
-import {bake} from './light.js?v=5'
-import {fixture,car} from './fixtures.js?v=5'
-import {landmarks} from './landmarks.js?v=5'
-import {interior} from './interiors.js?v=5'
-import {halls} from './floors.mjs?v=5'
-import {prop,names} from './props.js?v=5'
+import * as T from './lib/three.js?v=6'
+import {dirs,N,H,S,X,Z,hub} from './layout.mjs?v=6'
+import {dx,dz} from './dress.mjs?v=6'
+import {surface} from './surfaces.js?v=6'
+import {bake} from './light.js?v=6'
+import {fixture,car} from './fixtures.js?v=6'
+import {landmarks} from './landmarks.js?v=6'
+import {interior} from './interiors.js?v=6'
+import {halls} from './floors.mjs?v=6'
+import {prop,names} from './props.js?v=6'
 
 // Build each object once; clones across rooms share the same geometry.
 export function coloredMesh(create,mat){

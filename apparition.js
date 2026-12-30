@@ -1,8 +1,8 @@
 // Geometry is baked once per articulated part. Coordinates are local to each
 // pivot, measured in metres; +Z points along the path of pursuit.
-import * as T from './lib/three.js?v=5'
-import {coloredMesh} from './architecture.js?v=5'
-import {creatures} from './bestiary.mjs?v=5'
+import * as T from './lib/three.js?v=6'
+import {coloredMesh} from './architecture.js?v=6'
+import {creatures} from './bestiary.mjs?v=6'
 
 const {sin,cos,PI,sqrt}=Math, TAU=2*PI, V=T.Vector3, up=new V(0,1,0)
 const both=[-1,1], tar=0x120f14, ink=0x31292a, bone=0xd8c49d, gold=0xc48c44,
@@ -36,8 +36,15 @@ export function makeStalker(material,theme){
   }
   function eye(x,y,z,r,c){
     oval(x,y,z,r*1.37,r*1.17,r,tar)
-    oval(x,y,z+r*.68,r*.73,r*.76,r*.41,c,.92)
-    oval(x,y,z+r*1.05,r*.224,r*.53,r*.08,tar)
+    oval(x,y,z+r*.68,r*.73,r*.76,r*.41,c,.32,18)
+    ring(x,y,z+r*.87,r*.58,r*.098,ink)
+    // Radial iris fibres under the corneal highlight.
+    for(let i=0;i<16;i++){
+      const a=TAU*i/16
+      taper([x+r*.38*sin(a),y+r*.38*cos(a),z+r*1.023],
+        [x+r*.56*sin(a),y+r*.56*cos(a),z+r*.932],r*.044,r*.02,i%3?ink:bone,0,4)
+    }
+    oval(x,y,z+r*1.05,r*.32,r*.536,r*.08,tar)
     oval(x-r*.26,y+r*.29,z+r*1.08,r*.133,r*.14,r*.12,0xffffff,1)
   }
   function teeth(y,z,w,n,dy,color=bone){
@@ -47,7 +54,10 @@ export function makeStalker(material,theme){
     }
   }
   function gaze(head,f,roll=.08){
-    head.rotation.set(.044*sin(f.t*3)-.047*f.run,f.look*.88+.065*sin(f.t*1.83),roll*sin(f.t*2.03))
+    // Tiny eye-line corrections, a lagging chin and a cocked head at cover.
+    const glance=.085*Math.tanh(6*sin(f.t*1.19+.54*sin(f.t*.47)))
+    head.rotation.set(.038*sin(f.t*2.35)-.047*f.run-.062*f.lean,
+      f.look*.88+.04*sin(f.t*1.83)+glance,roll*sin(f.t*1.69)-.29*f.lean)
   }
   // Two-bone solve in the creature's coordinate system. We solve along
   // hip-to-toe, then offset the knee in its preferred bend plane. Each limb
@@ -58,6 +68,13 @@ export function makeStalker(material,theme){
       taper([0,0,0],[0,L,0],r*(bird?1.38:1.1),r*.64,c)
       oval(0,0,0,r,r,r,c,0,8)
       if(!thin&&!wire)oval(0,L*.31,0,r*1.16,L*.42,r*1.13,c)
+      if(!thin){
+        // Taper the muscle and its tendon through the bend in the limb.
+        const side=hip[0]>0?1:-1
+        cord([[side*r*.67,.05*L,.13*r],[side*r*.98,.36*L,.52*r],
+          [side*r*.75,.65*L,.36*r],[side*r*.39,.98*L,.29*r]],.147*r,c)
+        oval(.06*r,.81*L,-.26*r,.71*r,.17*L,.6*r,c,0,10)
+      }
       if(wire||thin)cord([[0,0,0],[r*.89,.47*L,r*.49],[0,L,0]],r*.24,end)
     })
     const shin=joint(root,...toe,()=>{
@@ -107,6 +124,10 @@ export function makeStalker(material,theme){
       taper([0,.0,0],[0,shoulder,.0],veil?.132:rag?.259:.155,rag?.305:.236,cloth)
       oval(0,shoulder,0,rag?.347:.303,.115,.155,cloth)
       if(wire){
+        for(const s of both)for(let j=0;j<9;j++){
+          const y=.018+j*.064,w=.165+.011*j
+          cord([[s*.032,y,-.11],[s*w*.93,y+.042,-.10],[s*w,y+.045,.117],[s*.05,y+.014,.19]],.019,0x433229)
+        }
         for(let j=0;j<12;j++){
           const a=j*TAU/12
           cord([-.05,.17,.37,.59,.74,.89].map((h,i)=>{
@@ -143,23 +164,47 @@ export function makeStalker(material,theme){
       }
       taper([0,shoulder,0],[0,shoulder+.24,.128],.088,.101,ink)
     },(o,f)=>{
-      o.position.y=H+.013*sin(f.t*3)-.026*f.m*Math.abs(sin(f.p))
-      o.rotation.set((rag?.57:.082)+.115*f.m,.112*sin(f.p)*f.m,.048*sin(f.p)*f.m)
+      o.position.y=H+.018*sin(f.t*2.1)-.09*Math.abs(f.lean)-.026*f.m*Math.abs(sin(f.p))
+      o.rotation.set((rag?.57:.082)+.115*f.m,.112*sin(f.p)*f.m,.048*sin(f.p)*f.m-.129*f.lean)
     })
     const J=rag?.101:stag?.127:.23,Z=rag?.34:.12
     joint(torso,0,shoulder+J,Z,()=>{
       if(wire){
-        oval(0,0,0,.161,.214,.145,bone,.28,18)
-        oval(0,-.102,.131,.061,.108,.031,tar)
+        // A continuous hollow mask with a drawn-out jaw. Socket depressions
+        // and the nose ridge are sculpted in the surface before shading.
+        const mask=new T.SphereGeometry(1,40,36)
+        const verts=mask.attributes.position
+        for(let i=0;i<verts.count;i++){
+          const x=verts.getX(i),y=verts.getY(i),z=verts.getZ(i)
+          const nose=Math.exp(-x*x*59-(y+.09)**2*9)
+          const socket=Math.exp(-((Math.abs(x)-.44)**2*16+(y-.16)**2*29))
+          const cheek=Math.exp(-((Math.abs(x)-.68)**2*15+(y+.09)**2*44))
+          const jaw=1-.36*Math.max(0,-y)
+          verts.setXYZ(i,.167*x*jaw,.21*y-.068*Math.max(0,-y),
+            .15*z+Math.max(0,z)*(.057*nose-.059*socket+.022*cheek+.009*sin(x*6+y*3)))
+        }
+        mask.computeVertexNormals();emit(mask,0xc1b298,.045)
+        oval(.005,-.149,.117,.055,.112,.038,tar)
+        for(let i=0;i<7;i++){
+          const a=(i-3)*.011
+          taper([a,-.067,.153],[a,-.088+.005*sin(i*2),.156],.006,.004,0xb2a380)
+        }
         for(const s of both){
-          oval(.069*s,.044,.125,.049,.062,.023,tar)
-          oval(.063*s,.033,.149,.011,.015,.006,amber,1)
+          oval(.071*s,.036,.108,.055,.046,.035,0x0e0909)
+          cord([[s*.018,.068,.148],[s*.066,.092,.124],[s*.123,.049,.102]],.009,0x7a6958)
+          for(let k=0;k<9;k++){
+            const dx=s*(.098+.008*k)
+            cord([[dx*.7,.156,.052],[dx,.087,.082],[dx*1.15,.018,.053],
+              [dx*1.12,-.218-.057*sin(k*3),.042],[dx*1.29,-.376-.147*cos(k*5),-.022]],.0038,k%2?tar:ink)
+          }
+          oval(.063*s,.033,.144,.012,.016,.005,0xdcd6c6,.72)
           for(let j=0;j<3;j++)cord([[s*.07,.087,.112],[s*.112,.019,.099],[s*(.103+.011*j),-.034-j*.037,.103]],.0042,ink)
           for(let j=0;j<4;j++)cord([[0,.087,0],[s*(.232+j*.035),.234-j*.05,-.064],[s*(.248+j*.041),-.32,-.163],[s*.102,-.472,-.01]],.012,j%2?trim:tar)
         }
-        box(0,.179,0,.383,.108,.263,ink)
-        box(0,.173,.14,.348,.059,.018,amber,.89)
-        for(let j=-3;j<=3;j++)box(.044*j,.173,.151,.009,.064,.006,tar)
+        for(let k=0;k<8;k++){
+          const a=(k-3.5)*.028
+          cord([[a,.136,.093],[a*1.34,.224+.011*cos(k),-.009],[a*1.47,.114,-.166],[a,-.36,-.24]],.012,k%3?tar:trim)
+        }
       }else if(veil){
         oval(0,.022,0,.209,.27,.188,cloth)
         oval(0,-.022,.139,.134,.183,.073,tar)
@@ -197,7 +242,7 @@ export function makeStalker(material,theme){
       }
     },(o,f)=>{
       gaze(o,f,rag?.44:.12);o.rotation.x-=rag?.64:.099
-      if(wire)o.rotation.z+=-.191+sin(f.t*22)*.063*f.run
+      if(wire)o.rotation.z+=-.13+sin(f.t*22)*.063*f.run
     })
     for(const s of both){
       if(!veil)leg(body,[s*.126,H,0],[s*(rag?.26:.154),stag?.076:.05,0],[.13*s,0,1],H*.54,H*.52,.09,cloth,wire?trim:tar,s<0?PI:0,rag?.267:.367,.18,wire?'wire':stag?'hoof':'paw')
@@ -228,11 +273,31 @@ export function makeStalker(material,theme){
       }
     }
   }
+  // Tapered locks follow the ellipsoid and lie down toward the back.
+  // Build them once in the articulated mesh rather than drawing layers.
+  function coat(w,h,d,n,light,dark,face=false){
+    const m=new T.BufferGeometry(),points=[]
+    for(let i=1;i<n;i++){
+      const a=i*2.39996323,t=2*i/n-1,r=sqrt(1-t*t)
+      const x=r*sin(a),z=r*cos(a)
+      if(face&&z>.47||!face&&t<-.64)continue
+      const X=w*x,Y=h*t,Z=d*z
+      const len=(face?.046:.084)*(1.21+.4*sin(i*38.4))
+      for(let k=0;k<2;k++){
+        const q=len*(.04+.09*k),u=len*(.13+.12*cos(i))
+        points.push(X-q*z,Y-q,Z+q*x,X+q*z,Y+q,Z-q*x,
+          X+len*x*.44+u*sin(i+k),Y+len*(t*.47-.42),Z-len*(.67+.23*k))
+      }
+    }
+    m.setAttribute('position',new T.BufferAttribute(new Float32Array(points),3))
+    m.computeVertexNormals();emit(m,light)
+  }
   function mammal(){
     const bear=theme===11, hide=bear?0xbcc7c4:0x786048,shadow=bear?0x74889a:0x2b2524
     const h=bear?.89:.692,w=bear?.354:.215,z=bear?.538:.467
     // A heavy polar shoulder versus the sharply sloping back of a spotted hyena.
     const chest=joint(body,0,h,0,()=>{
+      coat(w*1.095,w*1.17,z*1.43,1150,hide,shadow)
       oval(0,-.023,0,w*1.08,w*1.15,z*1.4,hide,0,17)
       oval(0,.057,z*.69,w*1.04,w*1.42,w*1.22,hide,0,16)
       oval(0,-.069,-z*.82,w,w*1.12,w*1.14,hide)
@@ -260,7 +325,8 @@ export function makeStalker(material,theme){
     })
     const hSize=bear?1.25:.91
     const head=joint(chest,0,.209,z*1.494,()=>{
-      oval(0,0,0,.218,.205,.221,hide,0,16)
+      coat(.221,.209,.222,540,hide,shadow,true)
+      oval(0,0,0,.218,.205,.221,hide,0,20)
       oval(0,-.048,.208,.137,.094,.174,bear?0xd8d5bc:shadow)
       oval(0,-.036,.337,.088,.046,.063,tar)
       for(const s of both){
@@ -321,13 +387,22 @@ export function makeStalker(material,theme){
       oval(0,-.058,.076,.301,.102,.291,belly)
       for(const s of both){
         oval(s*.177,.107,.161,.099,.089,.112,skin)
-        eye(.175*s,.134,.229,.042,0x92ffda)
+        eye(.175*s,.134,.229,.036,0x89b18e)
+        for(let i=0;i<29;i++){
+          const a=i*1.683,r=.118+.073*sin(i*12.37)
+          const x=s*(.11+.09*cos(a)),y=.071*sin(a),z=.336*sqrt(1-(x/.344)**2-(y/.155)**2)
+          oval(x,y,z,.003+r*.032,.006,.005,i%3?0x26393a:0x899881,0,6)
+        }
         cord([[s*.113,.123,.241],[s*.166,.194,.232],[s*.243,.175,.158],[s*.265,.071,.058]],.017,skin)
         for(let j=0;j<5;j++)oval(s*(.043+j*.039),.091-.004*j,.261-.013*j,.011,.01,.013,0x305052,0,6)
         oval(s*.067,.018,.335,.022,.012,.013,ink)
       }
       cord([[-.296,-.073,.137],[-.175,-.079,.31],[0,-.081,.369],[.175,-.079,.31],[.296,-.073,.137]],.021,tar)
       teeth(-.064,.375,.16,7,-.054)
+      for(const s of both)for(let k=0;k<6;k++){
+        const x=.04+k*.028,z=.367-1.49*x*x
+        claw([s*x,-.065,z],[s*(x-.008),-.132-.022*cos(k),z+.017],.009,0xc4bf9f)
+      }
     },(o,f)=>{gaze(o,f);o.rotation.x=-.186-.11*sin(f.t*2)})
     for(const s of both){
       joint(head,s*.261,0,-.063,()=>{
@@ -478,6 +553,11 @@ export function makeStalker(material,theme){
         oval(0,.059,-.152-i*.073,w,w,.133,shell,0,9)
       }
       taper([0,0,.062],[0,.873,.206],.071,.088,shell)
+      for(let i=0;i<11;i++){
+        const a=.075*i
+        for(const s of both)cord([[0,a+.08,.147+a*.165],[s*.062,a+.056,.123+a*.166],
+          [s*.087,a+.026,.076+a*.157],[s*.041,a,-.01+a*.144]],.009,i%2?trim:0x736e3a)
+      }
       for(const s of both){
         cord([[s*.055,0,.051],[s*.095,.43,.07],[s*.074,.799,.172]],.012,0xd4cf88)
         claw([s*.063,.694,.128],[s*.15,.864,.131],.059,trim)
@@ -492,7 +572,11 @@ export function makeStalker(material,theme){
       oval(0,.022,0,.189,.105,.101,shell)
       taper([0,-.108,.053],[0,.047,0],.042,.133,trim)
       for(const s of both){
-        eye(.128*s,.054,.041,.064,0xffea82)
+        eye(.128*s,.054,.041,.064,0xab893e)
+        for(let k=0;k<4;k++){
+          const a=k*.026
+          cord([[s*.043,.081,.069],[s*(.059+a),.022,.096],[s*(.034+a*.44),-.079,.079]],.006,trim)
+        }
         for(let j=0;j<5;j++){
           const x=s*(.078+j*.023)
           cord([[x,.121,.081],[x,.067,.121],[x,-.016,.09]],.0049,trim,0,5)
@@ -748,9 +832,9 @@ export function makeStalker(material,theme){
   const build=[upright,wader,upright,mammal,shell,moth,mantis,upright,choir,upright,shell,mammal,orderly,squid,runner,coil]
   build[theme]()
   const f={t:0,p:0,m:0,look:0,run:0}
-  function animate(age,stride,speed,look,isChasing){
+  function animate(age,stride,speed,look,isChasing,lean=0){
     const dt=Math.min(.12,Math.max(0,age-f.t))
-    f.t=age;f.p=stride;f.look=look
+    f.t=age;f.p=stride;f.look=look;f.lean=lean
     f.m+=(Math.min(1,speed/2.84)-f.m)*(1-Math.exp(-18*dt))
     f.run+=(Number(isChasing)-f.run)*(1-Math.exp(-7*dt))
     for(const update of motions)update(f)

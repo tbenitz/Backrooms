@@ -1,5 +1,5 @@
-import {X,Z,id,dirs,N,S,gates,hub} from './layout.mjs?v=5'
-import {dx,dz} from './dress.mjs?v=5'
+import {X,Z,id,dirs,N,S,gates,hub} from './layout.mjs?v=6'
+import {dx,dz} from './dress.mjs?v=6'
 // Keep theme ids independent of progression so art and behaviour stay paired.
 export const order=[0,6,7,1,2,8,3,9,5,10,11,12,4,13,14,15]
 export const themeFor=n=>order[n]

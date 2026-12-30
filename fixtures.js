@@ -1,6 +1,6 @@
 // Wall-side sets. Local +Z faces the room, +Y is up.
 // The builder receives geometry, paint and the fraction of self-lighting.
-import * as T from './lib/three.js?v=5'
+import * as T from './lib/three.js?v=6'
 
 const tar=0x171717,iron=0x44453f,nickel=0xbfc6c6,white=0xf5efdf,red=0xba3524,
  rust=0x803821,blue=0x18768d,brass=0xdca950,wood=0x552f21,cream=0xe9d5a0,

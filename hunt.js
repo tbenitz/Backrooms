@@ -1,13 +1,14 @@
-import {makeStalker} from './apparition.js?v=5'
+import {buffer,between,findCorner,timedCorner,peekPose} from './cover.js?v=6'
+import {makeStalker} from './apparition.js?v=6'
 
-const silent={intensity:0,pan:0,step:false,caught:false}
+const silent={intensity:0,pan:0,step:false}
 const clamp=(n,a,b)=>Math.max(a,Math.min(b,n))
 const angle=a=>Math.atan2(Math.sin(a),Math.cos(a))
 
 // The actor knows the last *sensed* place, never the player's live path.
 // A small breadth-first search on the actual collision raster also models
 // how far a footfall would travel through connected passages.
-export function createHunt({scene,material,theme,free,grid,W,mid,idx}){
+export function createHunt({scene,material,theme,free,wallFree,grid,W,mid,idx}){
  const {body,animate}=makeStalker(material,theme)
  // Params for footsteps and sprinting in metres along walkable routes.
  const [walkEar,runEar]=[[6,18],[14,26],[4,13],[7,23],[4,14],[0,0],[2,9],[5,12],
@@ -56,12 +57,14 @@ export function createHunt({scene,material,theme,free,grid,W,mid,idx}){
    return true
  }
  let path=[],phase,wait,scan,lastSense,pursuit,age,nextSearch,prevX,prevZ,speed,stride,look,known,intensity
- let state
+ let state,corner,standOff,stay,retreat
  function reset(){
    state={still:0,attention:0,blind:0,lit:0,torch:false,trail:[],echo:[],
      attack:null,recovery:0,lastFlash:-10,visible:false,heard:false,watched:false,
      beam:false,sampledSpeed:0,until:0,sprint:0,repelled:0}
-   body.visible=false;path=[];phase='waiting';wait=8+6*Math.random()
+   body.visible=false;body.rotation.set(0,0,0,'YXZ')
+   corner=null;standOff=between(10.35,13.35);stay=between(4.1,9.4);retreat=null
+   path=[];phase='waiting';wait=between(8,16.5)
    age=scan=speed=stride=pursuit=intensity=0;look=0;lastSense=-1;known=-1;nextSearch=0
    prevX=prevZ=undefined
  }
@@ -74,21 +77,29 @@ export function createHunt({scene,material,theme,free,grid,W,mid,idx}){
    // Smooth only when the entire swept footprint is clear.
    path=list
  }
- function appear(x,z,heading,pitch){
+ function appear(x,z,heading,pitch,aspect){
+   if(Math.abs(pitch)<.54&&Math.random()<.72){
+     const plan=findCorner({x,z,heading,aspect},free,wallFree)
+     if(plan&&anchor(plan.x,plan.z)>=0){
+       corner=timedCorner(plan);phase='peek';age=0
+       p.set(plan.x,0,plan.z);body.visible=true
+       return true
+     }
+   }
    const start=anchor(x,z)
    flood(start,72)
    let best=-1,score=-Infinity
    for(let i=0;i<count;i++){
      const k=queue[i],dx=cellX(k)-x,dz=cellZ(k)-z,d=Math.hypot(dx,dz)
-     if(d<10.25||d>19.8)continue
+     if(d<13.6||d>19.8)continue
      const facing=(-Math.sin(heading)*dx-Math.cos(heading)*dz)/d
-     const s=facing*5+Math.random()*2-Math.abs(d-14)*.25
+     const s=facing*5+Math.random()*2-Math.abs(d-16)*.25
      if(s>score&&free(cellX(k),cellZ(k),.31)){best=k;score=s}
    }
    if(best<0)return false
    // Prefer a distant silhouette framed in the viewer's line of sight.
-   if(Math.abs(pitch)<.65)for(const off of [0,.24,-.24,.43,-.43]){
-     const end=anchor(x-Math.sin(heading+off)*15,z-Math.cos(heading+off)*15)
+   if(Math.abs(pitch)<.65)for(const off of (Math.random()<.5?[.43,-.43,.24,-.24,0]:[-.24,.24,-.43,.43,0])){
+     const depth=between(14.4,18.2),end=anchor(x-Math.sin(heading+off)*depth,z-Math.cos(heading+off)*depth)
      if(end>=0&&via[end]>=0&&clear(x,z,cellX(end),cellZ(end),.12)){best=end;break}
    }
    p.set(cellX(best),0,cellZ(best));body.rotation.y=Math.atan2(x-p.x,z-p.z)
@@ -198,7 +209,7 @@ export function createHunt({scene,material,theme,free,grid,W,mid,idx}){
        return s.visible?4.92:age-lastSense<2.3?2.05:.64
      case 6:
        // The mantis stops while aiming. Any break in sight cancels the spring.
-       if(s.visible&&d<10&&clear(p.x,p.z,x,z)){
+       if(s.visible&&d<15.8&&clear(p.x,p.z,x,z)){
          s.attention+=dt
          if(s.attention>=1.1){s.attention=0;strike(x,z,0,8.6,7.8,1.7)}
          return 0
@@ -215,7 +226,7 @@ export function createHunt({scene,material,theme,free,grid,W,mid,idx}){
      case 10:
        return dark<.35?0:1.25+dark*3.5
      case 11:
-       if(s.visible&&d<13&&d>4&&clear(p.x,p.z,x,z)){
+       if(s.visible&&d<16&&d>11&&clear(p.x,p.z,x,z)){
          strike(x,z,.98,8.05,13,2.55)
          return 0
        }
@@ -228,7 +239,7 @@ export function createHunt({scene,material,theme,free,grid,W,mid,idx}){
      case 14:
        return s.visible?5.3:2.14
      case 15:
-       if(s.visible&&d<8.2&&clear(p.x,p.z,x,z)){
+       if(s.visible&&d<15.2&&clear(p.x,p.z,x,z)){
          strike(x,z,1.16,8.95,4.85,2.1)
          return 0
        }
@@ -283,18 +294,47 @@ export function createHunt({scene,material,theme,free,grid,W,mid,idx}){
    if(!path.length&&phase==='search')body.rotation.y+=dt*1.8
    return moved
  }
- function tick(dt,{x,z,heading,pitch=0,run,torch,dark=0}){
+ // Withdraw along an open lane. Prefer cover or a sideways departure
+ // over turning around in place. A dead end is never a trap for the player.
+ function withdraw(x,z){
+   const a=Math.atan2(p.x-x,p.z-z)
+   let best=-1
+   for(const offset of [.97,-.97,.48,-.48,0,1.47,-1.47]){
+     const u=Math.sin(a+offset),v=Math.cos(a+offset)
+     let r=0
+     while(r<4.2&&free(p.x+(r+.12)*u,p.z+(r+.12)*v,.32))r+=.12
+     if(r<.48)continue
+     const score=r+(!clear(x,z,p.x+r*u,p.z+r*v)?4:0)+Math.random()*.54
+     if(score>best){best=score;retreat={u,v,left:r}}
+   }
+   if(!retreat)reset()
+ }
+ function tick(dt,{x,z,heading,pitch=0,run,torch,dark=0,aspect,occupied=false}){
    const s=state
    s.vx=clamp((x-(prevX??x))/Math.max(dt,.001),-6,6)
    s.vz=clamp((z-(prevZ??z))/Math.max(dt,.001),-6,6)
    prevX=x;prevZ=z
    if(phase==='waiting'){
      wait-=dt
-     if(wait>0)return silent
-     if(!appear(x,z,heading,pitch)){wait=.9;return silent}
+     if(wait>0||occupied)return silent
+     if(!appear(x,z,heading,pitch,aspect)){wait=.9;return silent}
    }
    const d=Math.hypot(x-p.x,z-p.z)
    age+=dt;scan-=dt;pursuit-=dt;s.recovery-=dt;s.blind-=dt
+   if(d<buffer+.25){reset();return silent}
+   const pan=clamp(((p.x-x)*Math.cos(heading)-(p.z-z)*Math.sin(heading))/d,-1,1)
+   if(corner){
+     const done=peekPose(corner,age,{x,z,heading,pitch},body,animate,age)
+     if(Math.hypot(p.x-x,p.z-z)<buffer){reset();return silent}
+     if(done){
+       corner=null;body.rotation.z=0;phase='stalk';lastSense=age;scan=0
+       if(![1,5,7,10,12].includes(theme)){
+         const start=anchor(p.x,p.z),goal=anchor(x,z)
+         flood(start,96,goal);trace(start,goal);known=goal
+       }
+     }
+     return {intensity:.08,pan,step:false,peek:true}
+   }
    const moving=Math.hypot(s.vx,s.vz)>.12
    s.still=moving?0:s.still+dt
    if(run&&moving)s.sprint=age+.22
@@ -310,32 +350,57 @@ export function createHunt({scene,material,theme,free,grid,W,mid,idx}){
      if(theme===13&&s.lit>.84)s.blind=0
      s.torch=torch
    }
-   if(scan<=0&&!s.attack){
+   if(scan<=0&&!s.attack&&!retreat){
      scan=.16
      sense(x,z,torch,dark,d)
      if(!body.visible)return silent
      look=age-lastSense<.2?clamp(angle(Math.atan2(x-p.x,z-p.z)-body.rotation.y),-.72,.72):0
    }
-   const desired=s.attack?0:intent(dt,x,z,d,dark)
+   const alignment=((x-p.x)*Math.sin(heading)+(z-p.z)*Math.cos(heading))/d
+   const following=phase==='chase'||phase==='stalk'
+   const watching=d<=standOff+.05&&following
+   if(watching||d<20&&alignment>.91)stay-=dt*(alignment>.96?1.48:1)
+   // Give ground early when approached. Once a figure has held the
+   // player's attention long enough it takes a side passage.
+   if(!retreat&&(stay<=0||d<9.8||age>32))withdraw(x,z)
    if(!body.visible)return silent
-   if(!desired)speed=0
-   // Sustained successful counters can turn a standoff into an escape.
-   const stopped=phase!=='watch'&&!s.attack&&desired===0
-   s.repelled=stopped?s.repelled+dt:0
-   if(s.repelled>7.2&&d>4.5){reset();return silent}
-   // Bound the last step of a sprint or pounce. Contact requires a
-   // continuous clear path, so a thin partition always protects the player.
-   const open=d<3.6&&clear(p.x,p.z,x,z,.12)
-   const elapsed=open?Math.min(dt,Math.max(0,d-2.77)/Math.max(speed,desired,s.attack?.velocity||0,.01)):dt
-   const distance=elapsed===0?0:s.attack?attack(elapsed):advance(elapsed,desired),cycle=stride
-   const caught=Math.hypot(x-p.x,z-p.z)<=2.8&&clear(p.x,p.z,x,z,.12)
+   const cycle=stride
+   let distance=0
+   if(retreat){
+     const r=retreat
+     distance=Math.min(dt*4.6,r.left)
+     const a=p.x+distance*r.u,b=p.z+distance*r.v
+     if(!free(a,b,.27)||r.left<.01){reset();return silent}
+     p.x=a;p.z=b;r.left-=distance
+     body.rotation.y+=clamp(angle(Math.atan2(r.u,r.v)-body.rotation.y),-dt*6,dt*6)
+     look=clamp(angle(Math.atan2(x-p.x,z-p.z)-body.rotation.y),-.85,.85)
+   }else{
+     const desired=s.attack?0:intent(dt,x,z,d,dark)
+     if(!body.visible)return silent
+     // Use the resident's normal senses and gait. Short charges end
+     // several strides away. Resume tracking if the player walks off.
+     const limit=s.attack?10:standOff
+     const remaining=Math.max(0,d-limit)
+     if(!desired||remaining<.05)speed=0
+     if(s.attack){
+       s.attack.length=Math.min(s.attack.length,remaining)
+       distance=attack(dt)
+     }else if(remaining>.05){
+       const pace=desired*(alignment>.94&&d<16?.54:.82)
+       distance=advance(Math.min(dt,remaining/Math.max(speed,pace,.01)),pace)
+     }else{
+       const turn=angle(Math.atan2(x-p.x,z-p.z)-body.rotation.y)
+       body.rotation.y+=clamp(turn,-dt*1.4,dt*1.4)
+       look=clamp(turn,-.67,.67)
+     }
+   }
+   if(Math.hypot(p.x-x,p.z-z)<buffer){reset();return silent}
    stride+=distance*3.1
    const step=Math.floor(cycle/Math.PI)!==Math.floor(stride/Math.PI)
-   animate(age,stride,distance/Math.max(dt,.001),look,phase==='chase'||!!s.attack)
-   const strength=clamp((23-d)/21,.08,1)*(s.attack||theme===6&&s.attention>0?1.22:phase==='chase'?1:phase==='search'?.33:.57)
-   intensity+=(Math.min(strength,1)-intensity)*(1-Math.exp(-dt*5))
-   const pan=clamp(((p.x-x)*Math.cos(heading)-(p.z-z)*Math.sin(heading))/(d||1),-1,1)
-   return {intensity,pan,step,caught}
+   animate(age,stride,distance/Math.max(dt,.001),look,distance>dt*3.6)
+   const strength=clamp((26-d)/21,.08,.81)*(retreat?.35:s.attack?1:phase==='chase'?.82:phase==='search'?.25:.49)
+   intensity+=(strength-intensity)*(1-Math.exp(-dt*5))
+   return {intensity,pan,step}
  }
 
  function dispose(){
