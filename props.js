@@ -1,6 +1,6 @@
 // Small, self-contained sights in the maze. All geometry is in metres relative
 // to a wall. The game batches these primitives and supplies the room lighting.
-import * as T from './lib/three.js?v=3'
+import * as T from './lib/three.js?v=4'
 
 export const names = [
   'Off the hook', 'Closed circuit', 'Waiting room', 'One item',
@@ -84,9 +84,9 @@ export function prop(type, put) {
   }
 
   if(type===2){
-    // Chairs piled seat to seat, an inverted one wedged at the top.
+    // Two columns of nesting cafeteria chairs.
     for(let i=0;i<4;i++){
-      const a=i===3?-1:1,x=[0,-.12,.1,.06][i],z=i===3?.035:-.04,y=[.43,.92,1.41,1.98][i]
+      const a=1,x=i%2?.268:-.268,z=i<2?-.064:.022,y=i<2?.43:.505
       for(const j of [-1,1]){
         for(const k of [-1,1]){
           arm([x+j*.183,y,z+k*.174],[x+j*.221,y-a*.416,z+k*.204],.015,silver)
@@ -126,7 +126,7 @@ export function prop(type, put) {
 
   if(type===4){
     // Disconnected basin, tarnished supply lines and a long falling thread.
-    const y=1.61
+    const y=.82
     arm([0,y-.04,-.02],[0,y-.48,-.02],.057,iron)
     cord([[0,y-.47,-.02],[0,y-.6,.021],[.05,y-.67,.03],[.15,y-.619,.025],[.15,y-.49,-.36]],.044,silver)
     box(0,y,-.043,.721,.171,.594,enamel)
@@ -143,7 +143,10 @@ export function prop(type, put) {
     }
     cord([[0,y+.151,-.28],[0,y+.33,-.266],[0,y+.36,-.096],[0,y+.297,-.08]],.023,silver)
     arm([0,y+.284,-.08],[0,y+.132,-.08],.005,0xa9c9bf,5,.11)
-    for(let i=0;i<8;i++)globe(.002,1.41-i*.19,.246,.014,.032,.014,0xd7e6e2,.14)
+    for(const d of [-1,1]){
+      arm([d*.274,y-.065,-.354],[d*.274,y-.33,-.354],.021,silver)
+      arm([d*.274,y-.33,-.354],[d*.274,y-.065,.17],.017,silver)
+    }
     for(const [x,z,w,d] of [[.024,.24,.62,.314],[-.166,.15,.67,.213],[.352,.216,.55,.17]]){
       globe(x,.006,z,w,.01,d,0x322717)
     }

@@ -1,5 +1,5 @@
-import * as T from './lib/three.js?v=3'
-import {N,S,X,Z,gates} from './layout.mjs?v=3'
+import * as T from './lib/three.js?v=4'
+import {N,S,X,Z,gates} from './layout.mjs?v=4'
 
 // One small CPU light bake per floor. Each working troffer casts rays on the
 // footprint of the walls. Store separate low and high irradiance, the weak

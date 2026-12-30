@@ -1,10 +1,13 @@
-import * as T from './lib/three.js?v=3'
-import {dirs,N,H,S,X,Z,hub} from './layout.mjs?v=3'
-import {dx,dz} from './dress.mjs?v=3'
-import {surface} from './surfaces.js?v=3'
-import {bake} from './light.js?v=3'
-import {fixture,car} from './fixtures.js?v=3'
-import {prop,names} from './props.js?v=3'
+import * as T from './lib/three.js?v=4'
+import {dirs,N,H,S,X,Z,hub} from './layout.mjs?v=4'
+import {dx,dz} from './dress.mjs?v=4'
+import {surface} from './surfaces.js?v=4'
+import {bake} from './light.js?v=4'
+import {fixture,car} from './fixtures.js?v=4'
+import {landmarks} from './landmarks.js?v=4'
+import {interior} from './interiors.js?v=4'
+import {halls} from './floors.mjs?v=4'
+import {prop,names} from './props.js?v=4'
 
 // Build each object once; clones across rooms share the same geometry.
 export function coloredMesh(create,mat){
@@ -124,13 +127,13 @@ export function prepare(world){
  }
  for(const i of world.pillars){
    const x=(X(i)-.5)*S,z=(Z(i)-.5)*S,ht=heights[i]
-   const size=[.68,.78,.64,.76,.67,.56][theme]
+   const size=halls[theme][3]
    box(x,z,size,size,0,ht+.01,2)
    if(theme===2||theme===5){
      for(const y of [0,ht-.32])box(x,z,size+.2,size+.2,y,y+.32,9,false)
      box(x,z,size+.1,size+.1,.32,.38,11,false)
    }
-   if(theme===1&&ht>4.8){
+   if((theme===1||theme===15)&&ht>4.8){
      for(const j of [1,N]){
        for(const step of [2,3]){
          const next=i+step*j
@@ -182,6 +185,7 @@ export function prepare(world){
      for(const r of [-.295,.295])box(x+r,z,.044,.68,y-.045,y,11,false)
    }
  }
+ landmarks(world,{box,objects,blocks,batch,face})
  if(theme===3){
 
    for(const [x,z] of [[-7,-6.93],[-7,1.4],[7,6.92],[7,-1.4],[7,-6.88]]){
@@ -201,6 +205,13 @@ export function prepare(world){
  for(const {x,z,j,type} of world.fixtures){
    objects.push([x,z,(-1-j)*Math.PI/2,type,1])
    const w=j%2?1.17:.47,h=j%2?.47:1.17
+   blocks.push([x-w,z-h,x+w,z+h,true])
+ }
+ // The original uncanny props are permanent obstacles. A narrow pad
+ // beneath wall-mounted items keeps the middle of the cell traversable.
+ for(const {x,z,j,type} of world.props){
+   const width=[.6,.81,.58,.66,.46,.71,.78,.52][type]
+   const w=j%2?width:.418,h=j%2?.418:width
    blocks.push([x-w,z-h,x+w,z+h,true])
  }
  for(const t of world.secrets){
@@ -224,7 +235,7 @@ export function build({world,chunks,blocks,walls,objects},authored){
  if(!theme)for(const m of authored)scene.add(m)
  function furnishing(type){
    const key=theme*4+type
-   if(!furniture.has(key))furniture.set(key,coloredMesh(put=>fixture(theme,type,put),items))
+   if(!furniture.has(key))furniture.set(key,coloredMesh(put=>(theme>=6?interior:fixture)(theme,type,put),items))
    return furniture.get(key).clone()
  }
  function add(mesh,key,owned=false){
@@ -243,15 +254,15 @@ export function build({world,chunks,blocks,walls,objects},authored){
  for(const [x,z,angle,type,scale] of objects){
    const mesh=type===-1?sedan.clone():furnishing(type)
    mesh.position.set(x,.005,z);mesh.rotation.y=angle;mesh.scale.y=scale
-   if(scale===1&&type>=0)mesh.cell=Math.round(x/S)+H+(Math.round(z/S)+H)*N
+
    add(mesh,quadrant(x,z))
  }
  for(const [k,data] of chunks)add(meshOf(data),k,true)
- if(![1,2,5].includes(theme))for(const i of world.vents){
+ if(![1,2,5,10,13,15].includes(theme))for(const i of world.vents){
    const mesh=grille.clone(),x=X(i)*S,z=Z(i)*S
    mesh.position.set(x,heights[i]-.037,z);add(mesh,quadrant(x,z))
  }
- if(![1,3,4].includes(theme))for(const {i,j} of world.outlets){
+ if(![1,3,4,10,15].includes(theme))for(const {i,j} of world.outlets){
    const mesh=socket.clone(),x=X(i)*S+dx[j]*1.312,z=Z(i)*S+dz[j]*1.312
    mesh.position.set(x,.32,z);mesh.rotation.y=j*Math.PI/2;add(mesh,quadrant(x,z))
  }

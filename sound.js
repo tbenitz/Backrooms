@@ -9,6 +9,17 @@ const spaces = [
   [2,.37,.28,.53,2370,.62,1.4,1.12], // garage
   [3,.32,.30,.45,2940,.69,1.9,1.08], // plant
   [4,.39,.13,.24,1430,.28,.4,.86] // archive
+  ,[0,.29,.12,.21,1300,1.12,.83,.68] // cubicle floor
+  ,[4,.31,.18,.29,1850,.48,.64,.81] // boardroom
+  ,[2,.34,.34,.57,2860,1.1,1.43,1.33] // station
+  ,[2,.29,.25,.42,2680,.92,1.1,.93] // wash floor
+  ,[2,.28,.16,.28,1900,.25,1.63,.51] // glasshouse
+  ,[2,.32,.27,.46,2490,1.01,1.69,1.48] // cold store
+  ,[2,.29,.22,.36,2360,.73,.8,.6] // ward
+  ,[0,.29,.08,.16,1080,.34,.51,1.26] // cinema
+  ,[2,.33,.19,.29,2170,1.11,1.04,.75] // shop
+  ,[2,.32,.39,.55,1630,.03,.4,1.53] // stone
+
 ]
 let theme=0, bank, loading, nextFoot=0, nextPursuer=0
 let chaseBus, chasePan, chaseNext=0, chasing=false, pace=0
@@ -86,7 +97,7 @@ export function setAmbience(number) {
     target(feedback,decay,.39)
     damp.frequency.setTargetAtTime(cutoff,ac.currentTime,.5)
   }
-  layers.forEach((g,i)=>target(g,i===theme?[.009,.038,.021,.022,.024,.014][i]:0,.5))
+  layers.forEach((g,i)=>target(g,i===[0,1,2,3,4,5,0,2,3,0,1,4,5,2,0,3][theme]?[.009,.038,.021,.022,.024,.014][i]:0,.5))
   eventIn=rnd(7,13)
   chordIn=2
   pursuit(0,0,false)
@@ -196,6 +207,11 @@ export function pursuit(intensity,pan,stepped) {
     chasePan.pan.setTargetAtTime(pan,t,.06)
   }
   if(stepped&&t>=nextPursuer){
+    if(theme===5||theme===13){
+      nextPursuer=t+.29
+      play('noise',theme===5?1410:370,215,.085*value,.76,.12,pan)
+      return
+    }
     nextPursuer=t+.145
     const cutoff=700+value*5000, amp=(.10+value*.39)*rnd(.95,1.05)
     step(spaces[theme][0],amp,pan,rnd(.62,.76),0,cutoff)
@@ -226,14 +242,15 @@ export function cue(name) {
       play('sine',415.3,409,.05,3,.008,0,.44)
       eventIn=rnd(6,11); chordIn=1.2
       break
-    case 'sting':
-      // A buckling cabinet, a split metal shriek, then the bass tail.
-      play('noise',1340,96,.26,1.4,.014,side,.0,.62)
-      play('triangle',167,43,.19,2.7,.026)
-      play('triangle',714,285,.061,1.18,.011,-side,.025)
-      play('sine',733,294,.057,1.33,.034,side,.04)
-      knock(0,.135,.088)
-      eventIn=12; chordIn=6
+    case 'glimpse':
+      play('noise',660,210,.031,1.32,.31,side,0,.68)
+      play('sine',147,132,.018,1.71,.31,-side)
+      eventIn=12;chordIn=4
+      break
+    case 'caught':
+      play('sine',134,58,.085,2.1,.17)
+      play('noise',876,188,.047,1.86,.15,side)
+      eventIn=12;chordIn=5
       break
     case 'flicker':
       play('noise',3820,1300,.071,.08,.003,side)
@@ -241,8 +258,8 @@ export function cue(name) {
       break
     case 'phone':
       for(const delay of [0,.16,.32,.48,1.22,1.38,1.54,1.70]){
-        play('sine',996,982,.029,.48,.004,side,delay)
-        play('sine',1374,1362,.014,.32,.003,side,delay+.058)
+        play('sine',996,982,.013,.48,.021,side,delay)
+        play('sine',1374,1362,.008,.32,.022,side,delay+.058)
       }
       break
   }

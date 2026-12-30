@@ -1,4 +1,4 @@
-import {makeStalker} from './apparition.js?v=3'
+import {makeStalker} from './apparition.js?v=4'
 
 const silent={intensity:0,pan:0,step:false,caught:false}
 const clamp=(n,a,b)=>Math.max(a,Math.min(b,n))
@@ -9,6 +9,9 @@ const angle=a=>Math.atan2(Math.sin(a),Math.cos(a))
 // how far a footfall would travel through connected passages.
 export function createHunt({scene,material,theme,free,grid,W,mid,idx}){
  const {body,animate}=makeStalker(material,theme)
+ // Params for footsteps and sprinting in metres along walkable routes.
+ const [walkEar,runEar]=[[6,18],[14,26],[4,13],[7,23],[4,14],[0,0],[2,9],[5,12],
+   [8,20],[5,16],[4,16],[6,20],[3.8,29],[3,9],[5,16],[4,12]][theme]
  scene.add(body)
  const p=body.position,cellX=i=>(i%W-mid)*.4,cellZ=i=>(Math.floor(i/W)-mid)*.4
  const queue=new Int32Array(W*W),via=new Int32Array(W*W).fill(-1)
@@ -53,7 +56,11 @@ export function createHunt({scene,material,theme,free,grid,W,mid,idx}){
    return true
  }
  let path=[],phase,wait,scan,lastSense,pursuit,age,nextSearch,prevX,prevZ,speed,stride,look,known,intensity
+ let state
  function reset(){
+   state={still:0,attention:0,blind:0,lit:0,torch:false,trail:[],echo:[],
+     attack:null,recovery:0,lastFlash:-10,visible:false,heard:false,watched:false,
+     beam:false,sampledSpeed:0,until:0,sprint:0,repelled:0}
    body.visible=false;path=[];phase='waiting';wait=8+6*Math.random()
    age=scan=speed=stride=pursuit=intensity=0;look=0;lastSense=-1;known=-1;nextSearch=0
    prevX=prevZ=undefined
@@ -86,24 +93,69 @@ export function createHunt({scene,material,theme,free,grid,W,mid,idx}){
    }
    p.set(cellX(best),0,cellZ(best));body.rotation.y=Math.atan2(x-p.x,z-p.z)
    body.visible=true;phase='watch';lastSense=age=0
-   // Start investigating the original sound, even when it came round a corner.
-   flood(best,80,start);trace(best,start);known=start
+   // A passive listener, moth, or lurking ambusher starts at rest. It must
+   // encounter a real stimulus before targeting the player.
+   if(![1,5,7,10,12].includes(theme)){
+     flood(best,80,start);trace(best,start);known=start
+   }
    return true
  }
- function sense(x,z,running,moving,torch,dark,d){
-   const goal=anchor(x,z),start=anchor(p.x,p.z)
+ function sense(x,z,torch,dark,d){
+   const s=state,start=anchor(p.x,p.z),moving=s.still<.18
    const facing=Math.cos(Math.atan2(x-p.x,z-p.z)-body.rotation.y)
    const visible=d<(torch?25:20-9*dark)&&(facing>-.22||d<5)&&clear(p.x,p.z,x,z)
-   // Splashing and echoing concrete carry farther than carpet and books.
-   const ear=(running?18:6)*[1,1.32,.82,1.16,1,.86][theme]
+   let goal=anchor(x,z),sight=visible
+   // Vision, motion, light and noise are separate senses. Predicted
+   // intercepts and old tracks must still be reached on the walkable grid.
+   if(theme===0)sight=visible&&(torch||d<16-dark*10)
+   if(theme===1)sight=visible&&s.still<.58
+   if(theme===5)sight=torch&&visible
+   if(theme===7)sight=(visible||s.watched&&d<21)&&s.attention>.15
+   if(theme===10)sight=dark>.35&&d<24&&clear(p.x,p.z,x,z)
+   if(theme===12)sight=false
+   if(theme===14&&sight&&moving&&d>5){
+     // Commit to cutting across the aisle. A feint buys a head start.
+     if(s.until>age)return
+     for(let t=1.4;t>=.2;t-=.2){
+       const a=x+t*s.vx,b=z+t*s.vz
+       if(clear(x,z,a,b,.28)){goal=anchor(a,b);break}
+     }
+     s.until=age+.81
+   }
+   const ear=age<s.sprint?runEar:walkEar
    let heard=false
-   if(!visible&&moving&&d<ear&&start>=0&&goal>=0){
+   if(!sight&&moving&&d<ear&&start>=0&&goal>=0){
      flood(start,Math.ceil(ear/.4),goal)
      heard=via[goal]>=0
    }
-   if(visible||heard){
+   s.visible=sight;s.heard=heard
+   if(theme===3&&moving&&age<s.sprint){
+     // Smell a chain of recent prints, not the player's position through
+     // walls. Only follow fresh tracks once the dog physically reaches them.
+     s.trail.push({x,z,t:age})
+     if(s.trail.length>52)s.trail.shift()
+   }
+   if(theme===3&&!sight&&!heard){
+     while(s.trail.length&&age-s.trail[0].t>8)s.trail.shift()
+     for(let j=s.trail.length-1;j>=0;j--){
+       const a=s.trail[j]
+       if(Math.hypot(p.x-a.x,p.z-a.z)<2.5&&clear(p.x,p.z,a.x,a.z)){
+         const b=s.trail[Math.min(j+2,s.trail.length-1)]
+         goal=anchor(b.x,b.z);sight=true;s.trail.splice(0,j+1);break
+       }
+     }
+   }
+   if(theme===9){
+     // The Fold replays locations and speeds sampled a second ago.
+     s.echo.push({goal,t:age,detected:sight||heard,speed:moving?Math.hypot(s.vx,s.vz):0})
+     if(age-s.echo[0].t<1)return
+     while(s.echo.length>1&&age-s.echo[1].t>=1)s.echo.shift()
+     const copy=s.echo.shift()
+     goal=copy.goal;sight=copy.detected;heard=false;s.sampledSpeed=copy.speed
+   }
+   if(sight||heard){
      lastSense=age
-     if(visible)pursuit=2.65
+     if(sight||theme===12||theme===1)pursuit=2.65
      if(age>1.5)phase=pursuit>0?'chase':'stalk'
      if(goal!==known||!path.length){
        if(!heard)flood(start,108,goal)
@@ -114,8 +166,6 @@ export function createHunt({scene,material,theme,free,grid,W,mid,idx}){
    }
    if(phase==='watch'&&age>1.5)phase='stalk'
    if(phase==='search'&&age>nextSearch&&!path.length){
-     // At last contact, pause and sweep nearby rooms instead of tracking
-     // a silent player behind a wall.
      flood(start,21)
      if(count>1){
        trace(start,queue[Math.floor(count*(.54+.46*Math.random()))])
@@ -123,12 +173,93 @@ export function createHunt({scene,material,theme,free,grid,W,mid,idx}){
      }
      nextSearch=age+4+Math.random()*2
    }
-   if(age-lastSense>14&&!visible&&(!clear(p.x,p.z,x,z)||d>34)){
+   // Retire an unseen searcher, never moving a visible model closer.
+   if(age-lastSense>14&&!sight&&(!clear(p.x,p.z,x,z)||d>34)){
      reset();wait=13+Math.random()*13
    }
  }
- function advance(dt){
-   const desired=phase==='watch'||!path.length?0:phase==='chase'?4.02:phase==='stalk'?2.35:1.55
+ function intent(dt,x,z,d,dark){
+   const s=state,chase=phase==='chase',tracking=chase||phase==='stalk'
+   let speed=chase?4.02:tracking?2.35:1.55
+   if(phase==='watch'||s.recovery>0)return 0
+   switch(theme){
+     case 0: // The Usher loses much of its reach in unlit rooms.
+       return speed
+     case 1: // Each splash drives a short swimming burst, then a glide.
+       if(s.still>.58)return 0
+       return age<s.sprint?5.38:1.72+1.15*Math.sin(age*5)**2
+     case 2: // Keep her in the centre third of the screen.
+       return s.watched?0:tracking?4.68:2.35
+     case 3:
+       return chase?4.85:s.trail.length?3.86:1.85
+     case 4: // Boiler pressure rises, then vents for nearly two seconds.
+       return (age-1.5)%4.55<2.60?speed*1.18:0
+     case 5:
+       return s.visible?4.92:age-lastSense<2.3?2.05:.64
+     case 6:
+       // The mantis stops while aiming. Any break in sight cancels the spring.
+       if(s.visible&&d<10&&clear(p.x,p.z,x,z)){
+         s.attention+=dt
+         if(s.attention>=1.1){s.attention=0;strike(x,z,0,8.6,7.8,1.7)}
+         return 0
+       }
+       s.attention=0
+       return speed*.8
+     case 7:
+       return s.attention>.8?5.35:s.attention>.15?3.18:1.05
+     case 8:
+       if(s.lit>1.12){reset();wait=14+Math.random()*10;return 0}
+       return s.beam?0:speed*1.15
+     case 9:
+       return .8+.91*s.sampledSpeed
+     case 10:
+       return dark<.35?0:1.25+dark*3.5
+     case 11:
+       if(s.visible&&d<13&&d>4&&clear(p.x,p.z,x,z)){
+         strike(x,z,.98,8.05,13,2.55)
+         return 0
+       }
+       return 2.45
+     case 12:
+       return s.heard?5.08:age-lastSense<2.5?3.3:1.16
+     case 13:
+       if(s.blind>0)return 0
+       return s.lit>.84?5.64:speed*.82
+     case 14:
+       return s.visible?5.3:2.14
+     case 15:
+       if(s.visible&&d<8.2&&clear(p.x,p.z,x,z)){
+         strike(x,z,1.16,8.95,4.85,2.1)
+         return 0
+       }
+       return 2.57
+   }
+ }
+ // A committed strike cannot steer. Cover can absorb the entire charge.
+ function strike(x,z,windup,velocity,length,recovery){
+   const a=Math.atan2(x-p.x,z-p.z)
+   body.rotation.y=a
+   state.attack={windup,velocity,length,recovery,dx:Math.sin(a),dz:Math.cos(a)}
+   path=[];known=-1;speed=0
+ }
+ function attack(dt){
+   const a=state.attack
+   if((a.windup-=dt)>0)return 0
+   let moved=0
+   while(moved<dt*a.velocity&&a.length>0){
+     const m=Math.min(.09,dt*a.velocity-moved,a.length)
+     const x=p.x+m*a.dx,z=p.z+m*a.dz
+     if(!free(x,z,.245)){a.length=0;break}
+     p.x=x;p.z=z;moved+=m;a.length-=m
+   }
+   if(a.length<=0){
+     state.attack=null;state.recovery=a.recovery;scan=0
+   }
+   return moved
+ }
+
+ function advance(dt,desired){
+   if(!path.length||phase==='watch')desired=0
    speed+=clamp(desired-speed,-dt*9,dt*4.1)
    let moved=0,remaining=speed*dt
    while(path.length&&remaining>.0001){
@@ -153,7 +284,9 @@ export function createHunt({scene,material,theme,free,grid,W,mid,idx}){
    return moved
  }
  function tick(dt,{x,z,heading,pitch=0,run,torch,dark=0}){
-   const moving=prevX!==undefined&&Math.hypot(x-prevX,z-prevZ)>.002
+   const s=state
+   s.vx=clamp((x-(prevX??x))/Math.max(dt,.001),-6,6)
+   s.vz=clamp((z-(prevZ??z))/Math.max(dt,.001),-6,6)
    prevX=x;prevZ=z
    if(phase==='waiting'){
      wait-=dt
@@ -161,26 +294,53 @@ export function createHunt({scene,material,theme,free,grid,W,mid,idx}){
      if(!appear(x,z,heading,pitch)){wait=.9;return silent}
    }
    const d=Math.hypot(x-p.x,z-p.z)
-   age+=dt;scan-=dt;pursuit-=dt
-   if(scan<=0){
+   age+=dt;scan-=dt;pursuit-=dt;s.recovery-=dt;s.blind-=dt
+   const moving=Math.hypot(s.vx,s.vz)>.12
+   s.still=moving?0:s.still+dt
+   if(run&&moving)s.sprint=age+.22
+   if(theme===2||theme===7||theme===8||theme===13){
+     const alignment=((x-p.x)*Math.sin(heading)+(z-p.z)*Math.cos(heading))/(d||1)
+     s.watched=alignment>.895&&Math.abs(pitch)<.62&&clear(p.x,p.z,x,z)
+     s.beam=s.watched&&torch&&alignment>.945&&Math.abs(pitch)<.39
+     s.lit=s.beam?s.lit+dt:0
+     if(theme===7)s.attention=clamp(s.attention+(s.watched?dt:-dt*.8),0,2)
+     if(theme===13&&s.beam&&!s.torch&&age-s.lastFlash>3.6){
+       s.blind=1.94;s.lastFlash=age
+     }
+     if(theme===13&&s.lit>.84)s.blind=0
+     s.torch=torch
+   }
+   if(scan<=0&&!s.attack){
      scan=.16
-     sense(x,z,run,moving,torch,dark,d)
+     sense(x,z,torch,dark,d)
      if(!body.visible)return silent
      look=age-lastSense<.2?clamp(angle(Math.atan2(x-p.x,z-p.z)-body.rotation.y),-.72,.72):0
    }
-   const caught=d<=2.8&&clear(p.x,p.z,x,z,.12)
-   const distance=caught?0:advance(dt),cycle=stride
+   const desired=s.attack?0:intent(dt,x,z,d,dark)
+   if(!body.visible)return silent
+   if(!desired)speed=0
+   // Sustained successful counters can turn a standoff into an escape.
+   const stopped=phase!=='watch'&&!s.attack&&desired===0
+   s.repelled=stopped?s.repelled+dt:0
+   if(s.repelled>7.2&&d>4.5){reset();return silent}
+   // Bound the last step of a sprint or pounce. Contact requires a
+   // continuous clear path, so a thin partition always protects the player.
+   const open=d<3.6&&clear(p.x,p.z,x,z,.12)
+   const elapsed=open?Math.min(dt,Math.max(0,d-2.77)/Math.max(speed,desired,s.attack?.velocity||0,.01)):dt
+   const distance=elapsed===0?0:s.attack?attack(elapsed):advance(elapsed,desired),cycle=stride
+   const caught=Math.hypot(x-p.x,z-p.z)<=2.8&&clear(p.x,p.z,x,z,.12)
    stride+=distance*3.1
    const step=Math.floor(cycle/Math.PI)!==Math.floor(stride/Math.PI)
-   animate(age,stride,distance/Math.max(dt,.001),look,phase==='chase')
-   const strength=clamp((23-d)/21,.08,1)*(phase==='chase'?1:phase==='search'?.33:.57)
-   intensity+=(strength-intensity)*(1-Math.exp(-dt*5))
+   animate(age,stride,distance/Math.max(dt,.001),look,phase==='chase'||!!s.attack)
+   const strength=clamp((23-d)/21,.08,1)*(s.attack||theme===6&&s.attention>0?1.22:phase==='chase'?1:phase==='search'?.33:.57)
+   intensity+=(Math.min(strength,1)-intensity)*(1-Math.exp(-dt*5))
    const pan=clamp(((p.x-x)*Math.cos(heading)-(p.z-z)*Math.sin(heading))/(d||1),-1,1)
    return {intensity,pan,step,caught}
  }
+
  function dispose(){
    scene.remove(body)
    body.traverse(node=>node.geometry?.dispose())
  }
- return {tick,reset,dispose}
+ return {tick,reset,dispose,body}
 }

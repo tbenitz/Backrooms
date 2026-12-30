@@ -1,43 +1,53 @@
 # Backrooms
 
-[Play in Chrome](https://tbenitz.github.io/Backrooms/) with WebGL2. Choose a starting floor or use the green exit to descend. Sound, creatures and flickering lights start enabled. Toggle them separately on the opening screen or pause menu. **Scares off** turns off pursuit, distant apparitions and surprise sounds.
+[Start in the yellow offices](https://tbenitz.github.io/Backrooms/) or choose any of 16 floors. Headphones help you locate distant footsteps. The pause menu has separate switches for sound, scares and flicker. Scares off disables pursuit and surprise sounds.
 
-| Start | What to look for |
-|---|---|
-| [00 · The Offices](https://tbenitz.github.io/Backrooms/?floor=0) | A yellow office suite, buzzing ceiling lights and carpeted corridors |
-| [01 · Poolrooms](https://tbenitz.github.io/Backrooms/?floor=1) | Glazed arches, reflected skylights, moving water and ripples from wading |
-| [02 · Hotel Marlow](https://tbenitz.github.io/Backrooms/?floor=2) | Damp wallpaper, abandoned luggage, red patterned carpet and doors numbered 404 |
-| [03 · Lower Parking](https://tbenitz.github.io/Backrooms/?floor=3) | Cars, wet concrete, low girders and dark parking bays |
-| [04 · Steam Works](https://tbenitz.github.io/Backrooms/?floor=4) | Industrial pumps, rusted pipes, brick galleries and metal grating |
-| [05 · Closed Stacks](https://tbenitz.github.io/Backrooms/?floor=5) | Green lamps, wood floors, card catalogues and aisles of books |
+## Escape
 
-The six environments rotate after Level 05. Each descent generates a fresh 61 × 61 layout. **New layout** restarts the current floor with a new map. Changing the starting floor from the pause screen begins a fresh map at the selected level.
+The green door leads down one floor. For a shortcut, follow the chimes to a thin amber seam, press **E** and wait for the wall to rise. The stairs skip ahead up to three floors. Both routes out of the Undercroft take you to the surface. There is no automatic restart.
 
-## Getting out
-
-A green door leads down one floor. Near a pair of chimes, look for a thin amber seam. Stand close, press **E** and let the panel rise. Follow the stairs to skip ahead two or three levels. Green exits remain accessible with the secret panels closed.
-
-Strange objects are staged at the ends of long sightlines. They vanish as you approach. A distant wire figure can appear and disappear. A separate creature watches, follows your footsteps and gives chase when it sees you. Sprint to gain distance, break sight around a corner and slow down. Your flashlight makes you easier to see. If the creature catches you, you return to the same floor entrance with opened passages intact.
+A creature can hear, see or track you depending on its senses. If caught, you return to the floor entrance with your opened passages intact. Objects remain in place even when you walk right up to them.
 
 | Key | Action |
 |---|---|
 | WASD / Shift | Walk / run |
-| Mouse or arrows | Look |
+| Mouse or arrow keys | Look |
 | F | Toggle flashlight |
-| E | Use exit or open secret panel |
-| M / H | Show map / toggle route to green exit |
-| Escape | Pause and adjust settings |
+| E | Use the exit or open an amber seam |
+| M / H | Show map / toggle route |
+| Escape | Pause or change floors |
 
-## Running the project
+Changing floors from the menu generates a new layout. **New layout** reshuffles the selected floor. The first three floors progress from the original yellow office rooms into cubicles and wood-paneled executive suites.
 
-Serve the repository root through GitHub Pages or a static server. No build, CDN or account is required. A module worker prepares the next layout, geometry and lighting while you explore. The renderer batches architecture, limits pixel resolution on slow frames, and uses a lower-resolution reflected camera in water and wet parking bays. Floor changes blend views and crossfade audio.
+## Field guide
 
-Run `node test/world.mjs` for an optional dependency-free test of 100 seeded layouts. It checks connectivity, exits, secret stair access and placement of props and fixtures.
+| Floor | Resident | Escape tactic |
+|---|---|---|
+| [00 · The Offices](https://tbenitz.github.io/Backrooms/?floor=0) | The Usher | Break sight around two corners and switch off your light. |
+| [01 · Night Shift](https://tbenitz.github.io/Backrooms/?floor=1) | The Stapler | Break its steady line of sight before the mantis springs. |
+| [02 · Executive Suite](https://tbenitz.github.io/Backrooms/?floor=2) | The Director | Look away from the antlers before your stare provokes a chase. |
+| [03 · Poolrooms](https://tbenitz.github.io/Backrooms/?floor=3) | Rippleback | Stop moving until the ripples fade, then wade away slowly. |
+| [04 · Hotel Marlow](https://tbenitz.github.io/Backrooms/?floor=4) | The Widow | Keep her in view while you back toward an exit. |
+| [05 · Last Platform](https://tbenitz.github.io/Backrooms/?floor=5) | The Turnstile Choir | Hold your flashlight on the swarm until the rats scatter. |
+| [06 · Lower Parking](https://tbenitz.github.io/Backrooms/?floor=6) | Slipjaw | Walk between parked cars to leave no fresh sprint trail. |
+| [07 · Wash & Fold](https://tbenitz.github.io/Backrooms/?floor=7) | The Fold | It copies your pace a second late, so double back around machines. |
+| [08 · Closed Stacks](https://tbenitz.github.io/Backrooms/?floor=8) | Booklight | Lure the moth with your beam, then leave that spot in darkness. |
+| [09 · Glasshouse](https://tbenitz.github.io/Backrooms/?floor=9) | Trellis | Stay beneath working grow lights to keep the spider at bay. |
+| [10 · Deep Freeze](https://tbenitz.github.io/Backrooms/?floor=10) | Rimejaw | Step behind cover during the bear’s windup to dodge its straight charge. |
+| [11 · Night Ward](https://tbenitz.github.io/Backrooms/?floor=11) | The Orderly | Walk quietly past this blind listener and avoid sprinting in its ward. |
+| [12 · Steam Works](https://tbenitz.github.io/Backrooms/?floor=12) | The Stoker | Pass the crab when it pauses to vent its boiler. |
+| [13 · Screen Six](https://tbenitz.github.io/Backrooms/?floor=13) | Afterimage | Flash your light briefly to stun it, then switch off immediately. |
+| [14 · After Hours](https://tbenitz.github.io/Backrooms/?floor=14) | Aisle Runner | Change direction suddenly when the bird races to cut you off. |
+| [15 · The Undercroft](https://tbenitz.github.io/Backrooms/?floor=15) | The Coil | Keep your distance when it coils and retreat during its recovery. |
+
+## Running and testing
+
+Serve the repository root through GitHub Pages or a local static server. The game runs in a desktop WebGL2 browser without a build step. A worker prepares geometry and lighting for the next landing during play. The renderer groups geometry by location, shares prop meshes, renders reflections at reduced resolution and adjusts pixel count with frame rate.
+
+For optional development tests, use Node.js to run `node test/world.mjs` and `node test/hunt.mjs`. The first checks 160 generated layouts, including closed passages, exits, floor order and object placement. The second checks 16 distinct pursuit strategies, wall collision, cover and turning around obstacles.
 
 ## Credits
 
-[Original Backrooms](https://sketchfab.com/3d-models/original-backrooms-e5c6b30995ff442d9852a1dd697aaef1) by [Huuxloc](https://sketchfab.com/rjh41), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The uploaded GLB remains intact. The game opens four passages, derives collisions, adjusts lighting and reuses the embedded textures, vent and socket in generated architecture.
+[Original Backrooms](https://sketchfab.com/3d-models/original-backrooms-e5c6b30995ff442d9852a1dd697aaef1) by [Huuxloc](https://sketchfab.com/rjh41), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The uploaded GLB remains intact. The game opens four passages, derives collisions, adjusts lighting and reuses embedded textures, vents and sockets.
 
-The 30 recorded footfalls are excerpted from [five field recordings](audio/CREDITS.md). The game varies playback, stereo position and room reflections. Other effects and music are synthesized in the browser.
-
-Three.js r169 is bundled in lib/three.js under the MIT license in lib/LICENSE.
+The environmental and creature shaders use [16 surface textures](materials/CREDITS.md). The game includes 30 footsteps excerpted from [five recordings](audio/CREDITS.md). Other sounds and music are synthesized in the browser. Three.js r169 is bundled under the MIT license in lib/LICENSE.

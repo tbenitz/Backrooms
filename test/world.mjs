@@ -1,6 +1,6 @@
 import { strict as assert } from 'node:assert'
 import { layout, gates, hub, dirs, N } from '../layout.mjs'
-import { furnish } from '../floors.mjs'
+import { furnish, order, themeFor } from '../floors.mjs'
 import { dress } from '../dress.mjs'
 
 function reachable(w, sealed) {
@@ -18,16 +18,20 @@ function reachable(w, sealed) {
   return seen
 }
 
-for (let n=0; n<100; n++) {
+assert.equal(new Set(order).size,16)
+assert.deepEqual(order.slice(0,3),[0,6,7])
+for (let n=0; n<160; n++) {
+  const level=n%16
   const seed = Math.imul(n, 2654435761) >>> 0
-  const w = furnish(dress(layout(seed), seed, n, 8), seed, n)
+  const w = furnish(dress(layout(seed,themeFor(level)), seed, level, 8), seed, level)
   const hidden = new Set()
   assert.equal(reachable(w, hidden).size, N*N)
   assert(w.secrets.length >= 4)
   for (const t of w.secrets) {
     assert.equal(t.entry+dirs[t.dir], t.trail.at(-1))
     assert.equal(w.steps.get(t.end), t)
-    assert([2,3].includes(t.skip))
+    assert([2,3].includes(t.skip) || (t.skip===1 && level>=14))
+    assert(level+t.skip<=Math.max(15,level+1))
     for (const i of t.trail) {
       assert(!hub(i) && !hidden.has(i))
       hidden.add(i)
@@ -47,7 +51,7 @@ for (let n=0; n<100; n++) {
     assert(!(w.links[p.i] >> p.j & 1))
   }
   assert(w.props.length>=8)
-  assert.equal(w.theme,n%6)
+  assert.equal(w.theme,themeFor(level))
   assert(w.lamps.includes(2) && w.dark.includes(1))
 }
-console.log('100 floor layouts passed')
+console.log('160 floor layouts passed')

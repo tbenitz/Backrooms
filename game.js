@@ -1,16 +1,17 @@
-import {stage} from './stage.js?v=3'
-import {floors,themeFor} from './floors.mjs?v=3'
-import {createHunt} from './hunt.js?v=3'
-import {setAmbience,pursuit} from './sound.js?v=3'
-import {building,mirrorMap,passMirror,waterline,resolution,wake,oldWake} from './surfaces.js?v=3'
-import {startSound,pauseSound,silenceEvents,foot,cue,updateSound} from './sound.js?v=3'
-import {dx,dz} from './dress.mjs?v=3'
-import {build,parts} from './architecture.js?v=3'
-import {surface,clock,torch,green,weak,dip,palette} from './surfaces.js?v=3'
-import {darkness,applyLighting} from './light.js?v=3'
-import {makeVisitor} from './apparition.js?v=3'
-import * as T from './lib/three.js?v=3'
-import {dirs,N,H,S,hub,id,X,Z,gates} from './layout.mjs?v=3'
+import {stage} from './stage.js?v=4'
+import {order,floors,themeFor} from './floors.mjs?v=4'
+import {createHunt} from './hunt.js?v=4'
+import {setAmbience,pursuit} from './sound.js?v=4'
+import {building,mirrorMap,passMirror,waterline,resolution,wake,oldWake} from './surfaces.js?v=4'
+import {startSound,pauseSound,silenceEvents,foot,cue,updateSound} from './sound.js?v=4'
+import {dx,dz} from './dress.mjs?v=4'
+import {build,parts} from './architecture.js?v=4'
+import {surface,clock,torch,green,weak,dip,palette} from './surfaces.js?v=4'
+import {darkness,applyLighting} from './light.js?v=4'
+import {creatures} from './bestiary.mjs?v=4'
+import {loadFinishes,shadeFoot} from './surfaces.js?v=4'
+import * as T from './lib/three.js?v=4'
+import {dirs,N,H,S,hub,id,X,Z,gates} from './layout.mjs?v=4'
 const $=s=>document.getElementById(s),menu=$('menu'),canvas=$('view'),map=$('map'),hud=$('hud'),tip=$('tip')
 const renderer=new T.WebGLRenderer({canvas,antialias:false}),cam=new T.PerspectiveCamera(76,1,.035,65)
 cam.rotation.order='YXZ'
@@ -139,6 +140,8 @@ function drawMap(){
  }
  c.stroke();c.fillStyle='#77775b'
  for(const i of world.pillars)c.fillRect((X(i)-.5)*S-.34,(Z(i)-.5)*S-.34,.68,.68)
+ c.fillStyle='#5d5b48'
+ for(const [x,z,r,b,solid] of blocks)if(solid)c.fillRect(x,z,r-x,b-z)
  c.fillStyle='#ffb05a'
  for(const t of world.secrets)if(t.opening)c.fillRect(X(t.end)*S-1,Z(t.end)*S-1,2,2)
  c.beginPath();for(const p of marks)c.lineTo(...p)
@@ -161,9 +164,13 @@ pen.fillStyle='#112318';pen.font='bold 45px monospace';pen.fillText('EXIT ↓',4
 pen.fillStyle='#131e1b';pen.fillRect(22,102,212,55);pen.fillStyle='#baffd4';pen.fillRect(36,118,184,25);pen.fillRect(23,275,210,15)
 const texture=new T.CanvasTexture(sign);texture.colorSpace=T.SRGBColorSpace
 const door=new T.Mesh(new T.PlaneGeometry(1.22,2.44),new T.MeshBasicMaterial({map:texture,side:T.DoubleSide}))
-let number,dispose,visitor,encounter,delay,blinkIn,blinkAge,target,sink=0
+let number,dispose,blinkIn,blinkAge,target,sink=0,formerView=false,quietFor=0,complete=false
+const destination=n=>n>=order.length?'THE SURFACE':floors[themeFor(n)][0].toUpperCase()
+for(const [k,t] of order.entries()){
+ const o=document.createElement('option');o.value=k;o.textContent=String(k).padStart(2,'0')+'   '+floors[t][0];$('floor').append(o)
+}
 let sound=true,scares=true,flicker=true
-$('scares').onclick=()=>{$('scares').textContent=(scares=!scares)?'Scares on':'Scares off';if(visitor)visitor.visible=false;encounter=null;hunt?.reset();if(!scares)silenceEvents()}
+$('scares').onclick=()=>{$('scares').textContent=(scares=!scares)?'Scares on':'Scares off';hunt?.reset();if(!scares)silenceEvents()}
 $('flicker').onclick=()=>{$('flicker').textContent=(flicker=!flicker)?'Flicker on':'Flicker off';weak.value=1;dip.value=1}
 
 let worker,scheduled=null,prepared=null,canPrepare=true
@@ -172,10 +179,10 @@ function cancelStage(){
  worker?.terminate();worker=null;scheduled=null;prepared=null
 }
 function prefetch(n){
- if(!canPrepare||scheduled===n)return
+ if(!canPrepare||scheduled===n||n>=order.length)return
  cancelStage()
  try{
-   const job=worker=new Worker(new URL('./stage.js?v=3',import.meta.url),{type:'module'})
+   const job=worker=new Worker(new URL('./stage.js?v=4',import.meta.url),{type:'module'})
    scheduled=n
    job.onmessage=({data})=>{
      if(job!==worker)return
@@ -201,20 +208,23 @@ function generate(){
  dispose?.()
  ;({scene,blocks,walls,meshes,dispose}=build(room,authored))
  indexBlocks()
- lastCell=-1;target=null;sink=0;encounter=null;visitor.visible=false
- delay=4+Math.random()*2;blinkIn=3;blinkAge=5
- palette.value=level<6?0:Math.min(.61,(level%13)*.05);weak.value=dip.value=1
+ lastCell=-1;target=null;sink=0;formerView=false;quietFor=4
+ blinkIn=3;blinkAge=5
+ palette.value=0;weak.value=dip.value=1
  const i=world.exit,j=dirs.findIndex((d,k)=>world.links[i]>>k&1)
  green.value.set(S*X(i),1.5,S*Z(i))
  door.rotation.y=(1-j)*Math.PI/2
  door.position.set(green.value.x-1.30*Math.sin(door.rotation.y),1.22,green.value.z-1.30*Math.cos(door.rotation.y))
- scene.add(door,visitor)
+ scene.add(door)
  resetPosition()
  hunt=createHunt({scene,theme,material,free,grid:()=>next,W,mid,idx})
  routes()
  number=String(level).padStart(2,'0')
  $('label').textContent='LEVEL '+number+'   /   '+floors[theme][0]
- $('floor').value=theme
+ complete=false;$('title').textContent='BACKROOMS'
+ $('floor').value=level
+ $('resident').textContent=creatures[theme][0]
+ $('advice').textContent=creatures[theme][1]
  $('intro').textContent=floors[theme][1]
  $('play').textContent='Enter floor →'
  map.hidden=true;tip.textContent='';render()
@@ -239,16 +249,15 @@ function descend(n){
  const caught=n===0
  transfer={age:0,n,caught}
  map.hidden=true;tip.textContent=''
- visitor.visible=false;encounter=null
  pursuit(0,0,false)
- cue(caught?'sting':'level')
+ cue(caught?'caught':'level')
 }
 function cross(dt){
  const tr=transfer
  tr.age+=dt
  if(tr.age<.34){
    const k=Math.min(1,tr.age/.34)
-   cam.fov=76+(tr.caught?-7:8)*k*k;cam.updateProjectionMatrix()
+   cam.fov=76+(tr.caught?0:6)*k*k;cam.updateProjectionMatrix()
    if(!tr.caught)sink+=dt*.35
    render();return
  }
@@ -261,8 +270,18 @@ function cross(dt){
    overlay=oldFrame.animate([{transform:'scale(1)',filter:'blur(0px)',opacity:1},{transform:'scale(1.13)',filter:'blur(4px)',opacity:.97,offset:.34},{transform:'scale(1.28)',filter:'blur(10px)',opacity:0}],{duration:1100,fill:'forwards'})
    overlay.onfinish=()=>oldFrame.hidden=true
    if(tr.caught){
-     resetPosition();hunt.reset();delay=12;target=null
+     resetPosition();hunt.reset();quietFor=9;target=null
      announce('CAUGHT   /   Back at the entrance')
+   }else if(level+tr.n>=order.length){
+     // The last landing has a real ending. The selector remains available.
+     transfer=null;pause();cancelStage();hunt.reset()
+     complete=true
+     $('title').textContent='DAYLIGHT'
+     $('play').textContent='Start at 00 →'
+     $('label').textContent='SURFACE    /    EXIT FOUND'
+     $('intro').textContent='The last door opens. For the first time, the fluorescent hum is gone.'
+     $('resident').textContent='You made it out'
+     $('advice').textContent='Choose any floor to explore another layout.'
    }else{
      level+=tr.n;generate()
      announce('LEVEL '+number+'   /   '+floors[theme][0])
@@ -281,23 +300,6 @@ function passage(t){
  const along=(x-t.x)*dx[t.dir]+(z-t.z)*dz[t.dir]
  const cross=(x-t.x)*dz[t.dir]-(z-t.z)*dx[t.dir]
  return along<=.08&&along>-1.9&&Math.abs(cross)<1.32
-}
-function approach(){
- if(Math.abs(pitch)>.41)return
- // Search a fan of rays for a sightline across the room. Nothing lunges
- // into the camera. A watcher vanishes if the player closes the distance.
- for(const angle of [.12,-.28,.38,-.11,0]){
-   const a=-Math.sin(heading+angle),b=-Math.cos(heading+angle)
-   let dist=.35
-   while(dist<19.7&&free(x+dist*a,z+dist*b,.29))dist+=.16
-   if(dist<10.7)continue
-   const u=dist-.64
-   visitor.position.set(x+u*a,0,z+u*b)
-   visitor.rotation.y=heading+angle
-   encounter={age:0}
-   cue('sting')
-   break
- }
 }
 function events(dt){
  const cell=id(Math.round(x/S),Math.round(z/S)),t=world.steps.get(cell)
@@ -336,12 +338,11 @@ function events(dt){
      blinkAge=0;blinkIn=3.7+Math.random()*6.5
      if(dark<.7)cue('flicker')
    }
-   weak.value=1-.86*Math.max(0,1-Math.abs(blinkAge-.14)/.14,1-Math.abs(blinkAge-.54)/.21)
+   weak.value=1-.62*Math.max(0,1-Math.abs(blinkAge-.14)/.14,1-Math.abs(blinkAge-.54)/.21)
  }
  dip.value=1
  for(const p of world.props){
    const dist=Math.hypot(p.x-x,p.z-z)
-   // Only the supernatural tableaux vanish. Functional architecture stays put.
    if(scares&&!p.rang&&p.type===0&&dist<12.5&&dist>6.2){
      p.rang=true;cue('phone')
    }
@@ -351,20 +352,19 @@ function events(dt){
    const h=hunt.tick(dt,{x,z,heading,pitch,run,torch:torch.value,dark})
    pursuit(h.intensity,h.pan,h.step)
    if(h.caught){descend(0);return}
-   if(map.hidden&&h.intensity<.16)delay-=dt
-   if(delay<=0&&!target&&!t&&!encounter&&map.hidden&&h.intensity<.16){
-     approach();delay=encounter?53+Math.random()*34:1.6
+   // Only the current resident can trigger a scare. No extra figure,
+   // camera punch, forced flash or close-up overlay.
+   quietFor-=dt
+   const body=hunt.body
+   const u=body.position.x-x,v=body.position.z-z,d=Math.hypot(u,v)
+   let seen=body.visible&&d>8&&d<21&&Math.abs(pitch)<.46&&map.hidden&&(-Math.sin(heading)*u-Math.cos(heading)*v)>.78*d
+   if(seen&&!formerView&&quietFor<=0){
+     for(let i=.16;i<d;i+=.15)if(!free(x+u*i/d,z+v*i/d,.07)){seen=false;break}
+     if(seen){cue('glimpse');quietFor=36}
    }
+   formerView=seen
  }
- if(encounter){
-   const e=encounter;e.age+=dt
-   const d=Math.hypot(x-visitor.position.x,z-visitor.position.z)
-   visitor.rotation.z=.033*Math.sin(e.age*3)
-   visitor.visible=d>8.25&&e.age<2.35&&map.hidden
-   if(flicker)dip.value*=.81+.19*Math.min(1,e.age*5)
-   if(!visitor.visible)encounter=null
- }
- tip.textContent=near()?'E   ENTER '+floors[themeFor(level+1)][0].toUpperCase():target?'E   PRESS THE SEAM':t?'STAIRS   /   '+floors[themeFor(level+t.skip)][0].toUpperCase():''
+ tip.textContent=near()?'E   ENTER '+destination(level+1):target?'E   PRESS THE SEAM':t?'STAIRS   /   '+destination(level+t.skip):''
 }
 function pause(){
  active=false;keys={};menu.hidden=false;map.hidden=hud.hidden=true;tip.textContent=''
@@ -372,12 +372,15 @@ function pause(){
  if(document.pointerLockElement)document.exitPointerLock()
 }
 function start(){
+ if(complete)selectFloor(0)
  active=true;menu.hidden=true;hud.hidden=false;startSound(sound)
  if(!scheduled)prefetch(level+1)
  canvas.requestPointerLock?.()?.catch(()=>{})
 }
 $('play').onclick=start
 $('new').onclick=()=>{selectFloor(level);start()}
+$('previous').onclick=()=>selectFloor((level+order.length-1)%order.length)
+$('following').onclick=()=>selectFloor((level+1)%order.length)
 $('audio').onclick=()=>{$('audio').textContent=(sound=!sound)?'Sound on':'Sound off'}
 document.onpointerlockchange=()=>{if(!document.pointerLockElement&&active)pause()}
 onblur=()=>{if(active)pause()}
@@ -416,17 +419,15 @@ function visibility(){
      if((world.links[i]>>j&1)&&!seen.has(to)&&radius(to)>radius(i)){seen.add(to);q.push(to)}
    })
  }
- for(const m of meshes)m.visible=m.cell==null?visible.has(m.name):seen.has(m.cell)
- const show=q.some(hub)
+ for(const m of meshes)m.visible=visible.has(m.name)
+ const show=!theme&&q.some(hub)
  for(const m of authored)m.visible=show
  door.visible=seen.has(world.exit)
 }
 function render(){
  visibility()
- for(const p of world.props){
-   const d=(x-p.x)**2+(z-p.z)**2
-   p.mesh.visible=d>6.2**2&&d<40**2
- }
+ if(hunt?.body.visible)shadeFoot.value.copy(hunt.body.position)
+ else shadeFoot.value.set(999,0,999)
  cam.position.set(x,1.58-sink+.024*Math.sin(steps*7),z)
  cam.rotation.set(pitch,heading,0,'YXZ')
  // Planar reflection across the actual surface, clipped at the waterline.
@@ -485,4 +486,4 @@ function tick(time){
  if(!map.hidden)drawMap()
  render()
 }
-model().then(()=>{material=parts(maps,authored);visitor=makeVisitor(material);generate();gameReady=true;$('floor').disabled=false;$('play').disabled=$('new').disabled=false;requestAnimationFrame(tick)}).catch(e=>{$('label').textContent='Load failed · '+e.message;console.error(e)})
+Promise.all([model(),loadFinishes()]).then(()=>{parts(maps,authored);material=surface(6,maps[1]);generate();gameReady=true;$('floor').disabled=$('previous').disabled=$('following').disabled=false;$('play').disabled=$('new').disabled=false;requestAnimationFrame(tick)}).catch(e=>{$('label').textContent='Load failed · '+e.message;console.error(e)})

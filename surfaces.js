@@ -1,9 +1,28 @@
-import {finishes} from './finishes.js?v=3'
+import {extraFinish} from './building.js?v=4'
+const sheet={value:null},letters={value:null}
+export const shadeFoot={value:new T.Vector3(999,0,999)}
+export async function loadFinishes(){
+ const r=await fetch('./materials/surfaces.jpg')
+ if(!r.ok)throw Error('Surface atlas unavailable')
+ const sheetImage=await createImageBitmap(await r.blob())
+ const a=document.createElement('canvas');a.width=768;a.height=512
+ const g=a.getContext('2d')
+ for(const [j,line] of ['←  2    NORTHBOUND   •   EXIT  →','04   DRY GOODS','07   BEVERAGES','05   CEREAL'].entries()){
+   g.fillStyle=j?'#19523e':'#16171d';g.fillRect(0,j*128,768,128)
+   g.fillStyle='#fff6dd';g.font='bold '+(j?71:41)+'px system-ui';g.textAlign='center'
+   g.fillText(line,384,j*128+83,722)
+ }
+ const sign=await createImageBitmap(a)
+ for(const [texture,item] of [[sheet,sheetImage],[letters,sign]]){
+   const t=new T.Texture(item);t.flipY=false;t.needsUpdate=true;texture.value=t
+ }
+}
+import {finishes} from './finishes.js?v=4'
 export const building={value:0},passMirror={value:0},mirrorMap={value:null},waterline={value:0}
 export const wake={value:new T.Vector3(0,0,21)},oldWake={value:new T.Vector3(0,0,21)},resolution={value:new T.Vector2()}
-import * as T from './lib/three.js?v=3'
-import {field,spill} from './light.js?v=3'
-import {N,S} from './layout.mjs?v=3'
+import * as T from './lib/three.js?v=4'
+import {field,spill} from './light.js?v=4'
+import {N,S} from './layout.mjs?v=4'
 export const clock={value:0},torch={value:0},green={value:new T.Vector3()},weak={value:1},dip={value:1},palette={value:0}
 const vertex=`
  varying vec3 v;
@@ -11,12 +30,12 @@ const vertex=`
  #ifdef ITEMS
  attribute vec4 paint;
  varying vec4 base;
- varying vec3 norm;
+ varying vec3 norm,modelPoint;
  #endif
  void main(){
    v=(modelMatrix*vec4(position,1.)).xyz;st=uv;
    #ifdef ITEMS
-   base=paint;norm=mat3(modelMatrix)*normal;
+   base=paint;modelPoint=position;norm=mat3(modelMatrix)*normal;
    #endif
    gl_Position=projectionMatrix*viewMatrix*vec4(v,1.);
  }`
@@ -34,23 +53,24 @@ function grainMap(){
 }
 const noise=grainMap()
 export function surface(mode,tex,maps=[]){
- const uniforms={building,passMirror,mirrorMap,waterline,wake,oldWake,resolution,clock,torch,green,weak,dip,palette,atlas:{value:tex},field:{value:field},spill:{value:spill},noiseMap:{value:noise},
+ const uniforms={sheet,letters,shadeFoot,building,passMirror,mirrorMap,waterline,wake,oldWake,resolution,clock,torch,green,weak,dip,palette,atlas:{value:tex},field:{value:field},spill:{value:spill},noiseMap:{value:noise},
    rug:{value:maps[3]},trim:{value:maps[2]},tiles:{value:maps[4]}}
  return new T.ShaderMaterial({side:T.DoubleSide,uniforms,vertexShader:vertex,
- defines:mode===4?{ITEMS:1,MODE:mode}:{MODE:mode},fragmentShader:`
+ defines:mode===4||mode===6?{ITEMS:1,MODE:4,ACTOR:mode===6?1:0}:{MODE:mode},fragmentShader:`
  uniform float clock,torch,weak,dip,palette;
- uniform vec3 green;
+ uniform vec3 green,shadeFoot;
  uniform sampler2D atlas,field,spill,noiseMap,rug,trim,tiles;
  varying vec3 v;
  varying vec2 st;
  #ifdef ITEMS
  varying vec4 base;
- varying vec3 norm;
+ varying vec3 norm,modelPoint;
  #endif
  vec2 mirrorUV(vec2 p){return abs(fract(.5*p)*2.-1.);}
  float hash(vec2 p){vec3 q=fract(p.xyx*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
  vec4 lightAt(vec2 p){return texture2D(field,p/${(N*S).toFixed(2)}+.5);}
  ${finishes}
+ ${extraFinish}
  void main(){
    if(passMirror>.5&&v.y<waterline+.002)discard;
    vec3 eye=(viewMatrix*vec4(v,1.)).xyz;
@@ -90,7 +110,27 @@ export function surface(mode,tex,maps=[]){
       c*=.58+.42*smoothstep(.0,.34,v.y);
       c+=base.rgb*base.a*(.91+.09*sin(clock*22.+v.y*450.));
       if(base.a>.35)c+=vec3(.08*hash(vec2(floor(v.y*150.),floor(clock*18.))));
+      // Keep grain attached to the object, including every moving joint.
+      vec2 grainUV=vec2(modelPoint.x+modelPoint.z*.62,modelPoint.y+modelPoint.z*.53);
+      #if ACTOR == 1
+        float id=building==10.||building==15.?13.:building==4.||building==0.?14.:building==1.||building==11.||building==12.?15.:12.;
+        vec3 hide=samplePhoto(id,grainUV*1.41);
+        float bump=dot(hide,vec3(.29,.58,.13));
+        float fine=samplePhoto(15.,grainUV*2.3).g;
+        vec3 axis=normalize(cameraPosition-v);
+        float broad=pow(max(0.,dot(normal,normalize(axis+vec3(-.24,.75,.22)))),14.);
+        float oil=(building==1.||building==12.||building==15.?.48:.20);
+        vec3 side=vec3(.435,.49,.555)*pow(1.-abs(dot(normal,axis)),2.8);
+        c*=.64+.47*bump+.31*fine;
+        c+=light*(side*.49+vec3(.85,.9,1.)*oil*broad*(.42+.92*bump));
+        c+=vec3(.019,.012,.009)*(1.-diff);
+      #else
+        float scratch=samplePhoto(3.,grainUV*2.).g;
+        c*=.876+.413*scratch;
+        c+=.032*vec3(glint)*light;
+      #endif
       if(building==1.)c*=vec3(.885,1.,1.2);
+      if(building==13.)c+=base.rgb*.23*vec3(1.,.85,1.05);
       if(building==3.)c*=vec3(.67,.76,.94);
       if(abs(base.a-.52)<.003){
         float roll=fract(clock*.37-v.y*1.67);
@@ -107,7 +147,8 @@ export function surface(mode,tex,maps=[]){
       float stain=max(0.,grime-.56);
       vec2 local=mod(v.xz+1.4,2.8)-1.4;
       if(building>.5&&(kind<5.5||kind>8.5)){
-        c=otherRoom(kind,v,n,uv,height,local,light,high,irradiance.a,eye);
+        if(building>5.5)c=addition(kind,v,n,uv,height,local,light,high,irradiance.a,eye);
+        else c=otherRoom(kind,v,n,uv,height,local,light,high,irradiance.a,eye);
         if(kind<.5&&building==1.)shine=.38;
       }else if(kind<.5){
         vec2 tap=vec2(.103,.68)+mirrorUV(uv/7.)*vec2(.394,.231);
@@ -174,11 +215,16 @@ export function surface(mode,tex,maps=[]){
       c+=vec3(.046,.23,.21)*phosphor.x*(.96+.04*sin(clock*12.))/(1.+dy*dy*1.3);
     #endif
    #endif
+   if(v.y>=-.02&&v.y<.255&&abs(n.y)>.81){
+     vec2 dist=v.xz-shadeFoot.xz;
+     float fall=exp(-dot(dist,dist)*2.76);
+     c*=1.-.71*fall;
+   }
    float beam=1.-smoothstep(.125,.36,length(normalize(eye).xy));
    c+=torch*beam*(.65*c+vec3(.385,.36,.28))*shine/(1.+.042*d*d);
    c+=vec3(.04,.48,.25)*exp(-1.15*distance(v,green));
    c*=mix(vec3(1.),vec3(.88,.967,1.13),palette);
-   vec3 haze=building==1.?vec3(.46,.701,.752):building==3.?vec3(.071,.093,.118):building==4.?vec3(.22,.115,.056):vec3(.105,.093,.055);
+   vec3 haze=building==1.?vec3(.46,.701,.752):building==10.?vec3(.44,.579,.47):building==11.?vec3(.37,.456,.536):building==13.?vec3(.09,.082,.108):building==3.?vec3(.071,.093,.118):building==4.?vec3(.22,.115,.056):vec3(.105,.093,.055);
    c=mix(c,haze,smoothstep(6.,building==1.?47.:40.,d));
    c=c*dip+vec3((hash(gl_FragCoord.xy+floor(clock*14.))-.5)*.019);
    gl_FragColor=vec4(c,1.);

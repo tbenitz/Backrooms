@@ -1,5 +1,5 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Backrooms • Six floors</title>
+<title>Backrooms • 16 floors</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#141408;color:#fff9d9;font:14px system-ui;overflow:hidden;user-select:none}
 #view,#shade,main{position:fixed;inset:0;width:100%;height:100%}
@@ -34,21 +34,31 @@ option{background:#272416}
 main{background:linear-gradient(90deg,#0c0c08f2,#110f0ba1 39%,transparent 80%)}
 @media(max-height:620px){h1{font-size:min(7vw,68px);margin:10px 0 4px}#keys{margin-top:10px}footer{bottom:2%}p{margin-bottom:13px}}
 @media(max-height:410px){p{display:none}h1{font-size:40px}main{overflow:auto}}
+#choose{gap:4px;padding:8px 0 11px}#choose button{padding:0;width:38px;height:38px;background:#151612ab;border:1px solid #fff5;color:#ffe9a3;font:24px/1 sans-serif}
+#choose button:hover{background:#ffffff24}
+#choose select{height:38px;width:232px;font:bold 14px system-ui;letter-spacing:.02em}
+aside{max-width:398px;border-left:2px solid #ffda58de;padding-left:14px;font:14px/1.48 system-ui;color:#eee9ce;margin-bottom:22px}
+aside strong{display:block;text-transform:uppercase;letter-spacing:.11em;font:700 13px/1.6 monospace;color:#ffda58}
+aside strong:empty,aside:has(strong:empty){display:none}
+main{background:linear-gradient(90deg,#070806ef,#0c0c09b5 32%,transparent 80%);padding:4vh 6vw}
+h1{font-size:clamp(37px,min(7.75vw,13vh),124px);margin-top:14px}
+p{margin-bottom:15px}
+@media(max-height:700px){#keys{margin-top:10px;line-height:1.75}aside{margin-bottom:14px}footer{bottom:2%}h1{margin:7px 0 3px}section{margin-top:11px}}
+@media(max-height:580px){#intro{display:none}footer{display:none}aside{font-size:13px}}
+@media(max-height:380px){aside,#keys{display:none}}
+@media(max-width:500px){main{padding:4vw}#choose select{width:195px}section{gap:4px}section button,section button:first-child{padding:6px}}
 </style></head><body>
 <canvas id="view"></canvas><canvas id="old" hidden></canvas><div id="shade"></div><div id="notice"></div><div id="hud" hidden></div>
 <canvas id="map" width="780" height="814" hidden></canvas><div id="tip"></div>
 <main id="menu"><small id="label">LEVEL 00 &nbsp; / &nbsp; LOADING THE FLOOR</small>
-<h1>BACKROOMS</h1>
-<label id="choose">Starting floor <select disabled id="floor">
-<option value="0">00   The Offices</option>
-<option value="1">01   Poolrooms</option>
-<option value="2">02   Hotel Marlow</option>
-<option value="3">03   Lower Parking</option>
-<option value="4">04   Steam Works</option>
-<option value="5">05   Closed Stacks</option>
-</select></label><p id="intro">Preparing the floor…</p>
+<h1 id="title">BACKROOMS</h1>
+<div id="choose"><button aria-label="Previous floor" id="previous" disabled>‹</button>
+<select aria-label="Starting floor" disabled id="floor"></select>
+<button aria-label="Next floor" id="following" disabled>›</button></div>
+<p id="intro">Preparing the floor…</p>
+<aside><strong id="resident"></strong><span id="advice"></span></aside>
 <nav><button disabled id="play">Enter floor →</button><button disabled id="new">New layout</button></nav>
 <section><button id="audio">Sound on</button><button id="scares">Scares on</button><button id="flicker">Flicker on</button></section>
 <div id="keys"><b>WASD</b> Move · <b>Mouse / Arrows</b> Look · <b>Shift</b> Run<br><b>E</b> Exit / amber seam · <b>F</b> Flashlight · <b>M</b> Map · <b>H</b> Route · <b>Esc</b> Pause</div>
 <footer>Adapted from <a href="https://sketchfab.com/3d-models/original-backrooms-e5c6b30995ff442d9852a1dd697aaef1">Original Backrooms by Huuxloc</a> · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a></footer></main>
-<script type="module" src="./game.js?v=3"></script></body></html>
+<script type="module" src="./game.js?v=4"></script></body></html>

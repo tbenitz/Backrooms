@@ -4,7 +4,7 @@ export const S=2.8, N=61, H=30, dirs=[1,N,-1,-N],
   hub=i=>Math.max(Math.abs(X(i)),Math.abs(Z(i)))<=4,
   gates=[id(5,0),id(1,5),id(-5,0),id(1,-5)]
 
-export function layout(seed){
+export function layout(seed,theme=0){
  let t=seed|0
  function rand(){t=t+0x6D2B79F5|0;let a=Math.imul(t^t>>>15,1|t);a^=a+Math.imul(a^a>>>7,61|a);return ((a^a>>>14)>>>0)/4294967296}
  const int=n=>Math.floor(rand()*n),pick=a=>a[int(a.length)]
@@ -34,10 +34,12 @@ export function layout(seed){
    }
  }
  // One long, uninterrupted view opens directly off an authored doorway.
- const side=int(4),gate=gates[side],length=10+int(5),gallery=[]
+ // A different room mix and corridor bias for each building.
+ const linear=[6,8,9,11,12,14].includes(theme),vault=[10,13,15].includes(theme)
+ const side=int(4),gate=gates[side],length=(linear?15:10)+int(5),gallery=[]
  for(let u=0;u<length;u++)for(let v=-1;v<=1;v++)
    gallery.push(gate+u*dirs[side]+v*dirs[(side+1)%4])
- place('gallery',gallery,4.05,true)
+ place('gallery',gallery,4.05,![6,9,12,13,14].includes(theme))
  // Reserve the transition from the original model to procedural ceilings.
  for(let i=0;i<links.length;i++)if(Math.max(Math.abs(X(i)),Math.abs(Z(i)))<=5){
    heights[i]=2.7;buffer[i]=1
@@ -64,7 +66,11 @@ export function layout(seed){
  }
  fit('colonnade',11+int(3),9+int(3),5.4)
  fit('office',9+int(3),7+int(3),4.5)
- for(let j=0;j<3;j++)for(const shape of ['ring','elbow','cross','dogleg','horseshoe'])
+ if(theme===6||theme===14||theme===11)for(let j=0;j<5;j++)fit('office',7+int(3),9+int(5),3.15)
+ if(theme===7||theme===12)for(let j=0;j<4;j++)fit('cross',9,11,3.6)
+ if(vault)for(let j=0;j<5;j++)fit(theme===13?'office':'colonnade',7+int(4),7+int(3),4.05)
+ if(theme===8||theme===9)for(let j=0;j<6;j++)fit('gallery',14+int(10),3,3.6)
+ for(let j=0;j<(linear?2:3);j++)for(const shape of ['ring','elbow','cross','dogleg','horseshoe'])
    fit(shape,6+int(4),6+int(4),pick([2.7,3.15,3.6,4.05]))
  for(let j=0;j<6;j++)fit('gallery',9+int(9),1+int(2),pick([2.7,3.6]))
  for(let j=0;j<16;j++)fit(j%3?'office':'colonnade',3+int(4),3+int(3),pick([2.7,3.15,3.6,4.05]))
@@ -82,7 +88,7 @@ export function layout(seed){
      const k=rand()<.94?stack.length-1:int(stack.length),i=stack[k]
      const options=dirs.filter(d=>valid(i,d)&&!hub(i+d)&&!region[i+d])
      if(!options.length){stack.splice(k,1);continue}
-     last=options.includes(last)&&rand()<.52?last:pick(options)
+     last=options.includes(last)&&rand()<(linear?.82:theme===15?.24:.52)?last:pick(options)
      connect(i,last);region[i+last]=count;stack.push(i+last)
    }
  }

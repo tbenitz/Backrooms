@@ -1,11 +1,11 @@
-import {layout} from './layout.mjs?v=3'
-import {dress} from './dress.mjs?v=3'
-import {furnish} from './floors.mjs?v=3'
-import {prepare} from './architecture.js?v=3'
-import {field,spill} from './light.js?v=3'
+import {layout} from './layout.mjs?v=4'
+import {dress} from './dress.mjs?v=4'
+import {furnish,themeFor} from './floors.mjs?v=4'
+import {prepare} from './architecture.js?v=4'
+import {field,spill} from './light.js?v=4'
 
 export function stage(seed,level){
- return prepare(furnish(dress(layout(seed),seed,level,8),seed,level))
+ return prepare(furnish(dress(layout(seed,themeFor(level)),seed,level,8),seed,level))
 }
 
 // The preview worker owns a private copy of both light maps. Transfer typed
