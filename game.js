@@ -1,5 +1,12 @@
-import * as T from './lib/three.js'
-import {layout,dirs,N,H,S,hub,id,X,Z,gates} from './layout.mjs'
+import {startSound,pauseSound,silenceEvents,foot,cue,updateSound} from './sound.js'
+import {dress,dx,dz} from './dress.mjs'
+import {build,parts} from './architecture.js'
+import {surface,clock,torch,green,weak,dip,palette} from './surfaces.js'
+import {darkness} from './light.js'
+import {names} from './props.js'
+import {makeVisitor} from './apparition.js'
+import * as T from './lib/three.js?v=2'
+import {layout,dirs,N,H,S,hub,id,X,Z,gates} from './layout.mjs?v=2'
 const $=s=>document.getElementById(s),menu=$('menu'),canvas=$('view'),map=$('map'),hud=$('hud'),tip=$('tip')
 const renderer=new T.WebGLRenderer({canvas,antialias:false}),cam=new T.PerspectiveCamera(76,1,.035,65)
 cam.rotation.order='YXZ'
@@ -9,78 +16,6 @@ function resize(){
 }
 resize();onresize=resize
 let scene,world,seed,level=0,x,z,heading,pitch,steps,travel,active=false,help=false,keys={},blocks=[],walls=[],meshes=[],maps,authored=[],segments=[]
-const clock={value:0},torch={value:0},green={value:new T.Vector3()}
-const vertex=`
-varying vec3 v; varying vec2 st;
-void main(){
- v=position;st=uv;gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);
-}`
-function surface(mode,tex){
- return new T.ShaderMaterial({side:T.DoubleSide,uniforms:{clock,torch,green,atlas:{value:tex}},vertexShader:vertex,fragmentShader:`
- uniform float clock,torch;
- uniform vec3 green;
- uniform sampler2D atlas;
- varying vec3 v; varying vec2 st;
- float hash(vec2 p){vec3 q=fract(p.xyx*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
- void main(){
- vec2 a=abs(v.xz);
- vec3 eye=(viewMatrix*vec4(v,1.)).xyz;
- float d=length(eye);
- vec3 c;
- #define MODE ${mode}
- #if MODE == 0
- if(max(a.x,a.y)>12.82)discard;
- if(v.y>.015&&v.y<2.55&&((a.x>12.1&&a.y<1.05)||(a.y>12.05&&abs(v.x-2.8)<1.05)))discard;
- c=texture2D(atlas,st).rgb*1.21+vec3(.048,.038,.019);
- #elif MODE == 1
- if(max(a.x,a.y)>12.82)discard;
- c=vec3(.39,.34,.13);
- #elif MODE == 2
- c=vec3(1.,1.,.87);
- #else
- vec2 tile=floor(v.xz/5.6+.5);
- vec2 f=v.xz-tile*5.6;
- float r=hash(tile);
- float power=.64+.36*r;
- float pool=exp(-dot(f,f)*.185);
- float light=.55+.53*pool*power;
- if(r<.115)light=.55-.135*pool;
- float grain=hash(floor(v.xz*185.));
- if(st.x<.5){
-   c=vec3(.51,.424,.202)*(.92+.16*grain);
-   c+=.04*sin(v.x*.78+sin(v.z*2.))*sin(v.z*.7);
- }else if(st.x<1.5){
-   vec2 g=abs(fract(v.xz/.7+.5)-.5);
-   float grid=smoothstep(.47,.5,max(g.x,g.y));
-   c=vec3(.455,.399,.207)*(.93+.14*grain-.52*grid);
-   if(abs(f.x)<.324&&abs(f.y)<.324&&r>=.115)c=vec3(1.15,1.13,.92)/light;
-   else c+=vec3(.23,.21,.16)*pool;
- }else{
-   float u=v.x+v.z;
-   vec2 uv=vec2(.02+abs(fract(u/3.44)-.5)*.26,.45-.205*v.y/2.7);
-   c=texture2D(atlas,uv).rgb*vec3(1.32,1.35,1.5);
-   c*=.97+.03*cos(3.74*u);
-   vec2 pattern=vec2(u*8.,v.y*11.);
-   pattern.x+=.5*mod(floor(pattern.y),2.);
-   c*=1.-.105*(1.-smoothstep(.04,.19,length(fract(pattern)-.5)));
-   c*=.74+.26*smoothstep(0.,.54,v.y);
-   if(v.y<.16)c=vec3(.33,.30,.155)+.05*step(.135,v.y);
-   if(v.y>2.63)c*=.7;
- }
- vec2 sector=floor((v.xz+8.)/24.);
- float tint=hash(sector);
- if(tint<.22)c*=vec3(.94,.97,1.09);
- if(tint>.79)c*=vec3(1.,.885,.77);
- c*=light;
- #endif
- float beam=1.-smoothstep(.08,.42,length(normalize(eye).xy));
- c+=torch*beam*vec3(.53,.50,.39)/(1.+.052*d*d);
- c+=vec3(.04,.48,.25)*exp(-1.1*distance(v,green));
- c*=.995+.005*sin(clock*92.);
- c=mix(c,vec3(.115,.097,.046),smoothstep(6.,42.,d));
- gl_FragColor=vec4(c,1.);
- }`})
-}
 // Read the supplied GLB's static mesh accessors and baked texture atlases.
 async function model(){
  const res=await fetch('./original_backrooms%20(1).glb')
@@ -115,68 +50,40 @@ async function model(){
      if(hits.length!==2)continue
      const [a,b]=hits,vert=Math.abs(a.x-b.x)<Math.abs(a.z-b.z)
      const u=vert?'z':'x',v=vert?'x':'z',mid=(a[v]+b[v])/2
-     let lo=Math.min(a[u],b[u]),hi=Math.max(a[u],b[u])
+     // Match the same exterior cut as the material, including the long
+     // south wall that originally extended into the generated hall.
+     if(Math.abs(mid)>12.82)continue
+     let lo=Math.max(-12.82,Math.min(a[u],b[u])),hi=Math.min(12.82,Math.max(a[u],b[u]))
      const part=(s,e)=>{if(e>s)segments.push(vert?[mid,s,mid,e]:[s,mid,e,mid])}
      if(Math.abs(mid)>12.05){
        const center=vert?0:S;part(lo,Math.min(hi,center-1.05));part(Math.max(lo,center+1.05),hi)
-     }else segments.push([a.x,a.z,b.x,b.z])
+     }else part(lo,hi)
    }
  }
  visit(0,new T.Matrix4())
 }
-let material
-function build(){
- lastCell=-1;scene=new T.Scene();scene.background=new T.Color(0x211c0f)
- for(const m of meshes)m.geometry.dispose()
- meshes=[];blocks=[];walls=[]
- for(const m of authored)scene.add(m)
- const chunks=new Map()
- function box(x,z,w,h,y=0,top=2.7,kind=2){
-   const key=Math.floor(x/11.2)+','+Math.floor(z/11.2)
-   if(!chunks.has(key))chunks.set(key,{p:[],uv:[]})
-   const {p,uv}=chunks.get(key)
-   const a=x-w/2,b=x+w/2,c=z-h/2,d=z+h/2
-   function face(A,B,C,D){p.push(...A,...B,...C,...C,...D,...A);for(let k=0;k<6;k++)uv.push(kind,0)}
-   if(kind<2){face([a,y,c],[a,y,d],[b,y,d],[b,y,c]);return}
-   if(y<2)blocks.push([a,c,b,d])
-   face([a,y,c],[a,y,d],[a,top,d],[a,top,c]);face([b,y,c],[b,y,d],[b,top,d],[b,top,c])
-   face([a,y,c],[b,y,c],[b,top,c],[a,top,c]);face([a,y,d],[b,y,d],[b,top,d],[a,top,d])
- }
- for(let i=0;i<N*N;i++){
-   if(hub(i))continue
-   const a=X(i)*S,b=Z(i)*S
-   box(a,b,S,S,0,0,0);box(a,b,S,S,2.71,2.71,1)
-   dirs.forEach((d,j)=>{
-     if(world.links[i]>>j&1)return
-     if(j===2&&X(i)>-H&&!hub(i+d)||j===3&&Z(i)>-H&&!hub(i+d))return
-     const x=a+[1,0,-1,0][j]*S/2,z=b+[0,1,0,-1][j]*S/2
-     box(x,z,j%2?S+.16:.16,j%2?.16:S+.16,0,2.72)
-     walls.push([x,z,j%2])
-   })
-   if(world.zones[i]===3&&i%2===0)box(a,b,.29,S,2.29,2.72,3)
- }
- // Cover the baked (unlit) outside of the original perimeter.
- for(const sign of [-1,1]){
-   for(const [lo,hi] of [[-12.96,-1.04],[1.04,12.96]])box(sign*12.92,(lo+hi)/2,.16,hi-lo,0,2.72)
-   for(const [lo,hi] of [[-12.96,S-1.04],[S+1.04,12.96]])box((lo+hi)/2,sign*12.92,hi-lo,.16,0,2.72)
- }
- // Trim around the four cuts in the baked outer walls.
- for(const sign of [-1,1])for(const edge of [-1,1]){
-   box(sign*12.49,edge*1.1,.76,.13,0,2.71)
-   box(S+edge*1.1,sign*12.49,.13,.76,0,2.71)
- }
- for(const i of world.pillars)box((X(i)-.5)*S,(Z(i)-.5)*S,.68,.68,0,2.72)
- for(const [key,{p,uv}] of chunks){
-   const geo=new T.BufferGeometry()
-   geo.setAttribute('position',new T.BufferAttribute(new Float32Array(p),3))
-   geo.setAttribute('uv',new T.BufferAttribute(new Float32Array(uv),2))
-   const mesh=new T.Mesh(geo,material);mesh.name=key;scene.add(mesh);meshes.push(mesh)
- }
-}
 // Capsule footprint tested against generated wall bounds and authored wall slices.
 const clamp=(x,a,b)=>Math.max(a,Math.min(x,b))
+// Adjacent cells share a short list of expanded obstacle bounds.
+const nearby=new Map()
+function indexBlocks(){
+ nearby.clear()
+ for(const block of blocks){
+   const [a,b,c,d]=block
+   for(let i=Math.round((a-.4)/S);i<=Math.round((c+.4)/S);i++)
+   for(let j=Math.round((b-.4)/S);j<=Math.round((d+.4)/S);j++){
+     const k=id(i,j)
+     if(!nearby.has(k))nearby.set(k,[])
+     nearby.get(k).push(block)
+   }
+ }
+}
 function free(x,z,r=.245){
- for(const [a,b,c,d] of blocks)if(x>a-r&&x<c+r&&z>b-r&&z<d+r)return false
+ for(const t of world.secrets){
+   const [a,b,c,d]=t.bounds
+   if(t.rise<2&&x>a-r&&x<c+r&&z>b-r&&z<d+r)return false
+ }
+ for(const [a,b,c,d] of nearby.get(id(Math.round(x/S),Math.round(z/S)))||[])if(x>a-r&&x<c+r&&z>b-r&&z<d+r)return false
  if(Math.max(Math.abs(x),Math.abs(z))<14)for(const [a,b,c,d] of segments){
    const u=c-a,v=d-b,t=clamp(((x-a)*u+(z-b)*v)/(u*u+v*v||1),0,1)
    if((x-a-t*u)**2+(z-b-t*v)**2<r*r)return false
@@ -188,7 +95,7 @@ const W=N*7,mid=(W-1)/2,idx=(x,z)=>Math.round(x/.4)+mid+(Math.round(z/.4)+mid)*W
 let next,marks
 function routes(){
  next=new Int32Array(W*W).fill(-1)
- for(const [a,b,c,d] of blocks){
+ for(const [a,b,c,d] of [...blocks,...world.secrets.filter(t=>t.rise<2).map(t=>t.bounds)]){
    for(let u=Math.ceil((a-.32)/.4);u<=(c+.32)/.4;u++)
    for(let v=Math.ceil((b-.32)/.4);v<=(d+.32)/.4;v++)
      if(Math.max(Math.abs(u),Math.abs(v))<=mid)next[u+mid+(v+mid)*W]=-2
@@ -205,7 +112,7 @@ function routes(){
  const root=idx(green.value.x,green.value.z),q=[root];next[root]=root
  for(const i of q)for(const j of [i-1,i+1,i-W,i+W])
  if(next[j]===-1&&Math.abs(i%W-j%W)<=1){next[j]=i;q.push(j)}
- if([idx(x,z),...gates.map(i=>idx(X(i)*S,Z(i)*S))].some(i=>next[i]<0))throw Error('Blocked passage')
+ if([idx(0,2.6),...gates.map(i=>idx(X(i)*S,Z(i)*S))].some(i=>next[i]<0))throw Error('Blocked passage')
 }
 function drawMap(){
  const c=map.getContext('2d'),k=4.25
@@ -215,8 +122,13 @@ function drawMap(){
   c.moveTo(a-(h?1.4:0),b-(h?0:1.4));c.lineTo(a+(h?1.4:0),b+(h?0:1.4))
  }
  for(const [a,b,d,e] of segments){c.moveTo(a,b);c.lineTo(d,e)}
+ for(const t of world.secrets)if(t.rise<2){
+   const [a,b,d,e]=t.bounds;c.moveTo(a,b);c.lineTo(d,e)
+ }
  c.stroke();c.fillStyle='#77775b'
  for(const i of world.pillars)c.fillRect((X(i)-.5)*S-.34,(Z(i)-.5)*S-.34,.68,.68)
+ c.fillStyle='#ffb05a'
+ for(const t of world.secrets)if(t.opening)c.fillRect(X(t.end)*S-1,Z(t.end)*S-1,2,2)
  c.beginPath();for(const p of marks)c.lineTo(...p)
  c.lineWidth=.56;c.strokeStyle='#d8934a';c.stroke()
  if(help){
@@ -237,45 +149,118 @@ pen.fillStyle='#112318';pen.font='bold 45px monospace';pen.fillText('EXIT ↓',4
 pen.fillStyle='#131e1b';pen.fillRect(22,102,212,55);pen.fillStyle='#baffd4';pen.fillRect(36,118,184,25);pen.fillRect(23,275,210,15)
 const texture=new T.CanvasTexture(sign);texture.colorSpace=T.SRGBColorSpace
 const door=new T.Mesh(new T.PlaneGeometry(1.22,2.44),new T.MeshBasicMaterial({map:texture,side:T.DoubleSide}))
-let number
+let number,dispose,visitor,encounter,delay,blinkIn,blinkAge,target,sink=0,fade=0
+let sound=true,scares=true,flicker=true
+$('scares').onclick=()=>{$('scares').textContent=(scares=!scares)?'Scares on':'Scares off';if(visitor)visitor.visible=false;encounter=null;if(!scares)silenceEvents()}
+$('flicker').onclick=()=>{$('flicker').textContent=(flicker=!flicker)?'Flicker on':'Flicker off';weak.value=1;dip.value=1}
+
 function generate(){
- seed=crypto.getRandomValues(new Uint32Array(1))[0];world=layout(seed)
- material??=surface(3,maps[1]);build()
+ seed=crypto.getRandomValues(new Uint32Array(1))[0]
+ world=dress(layout(seed),seed,level,names.length)
+ dispose?.()
+ ;({scene,blocks,walls,meshes,dispose}=build(world,authored))
+ indexBlocks()
+ lastCell=-1;target=null;sink=0;encounter=null;visitor.visible=false
+ fade=0;delay=12+Math.random()*9;blinkIn=3;blinkAge=5
+ palette.value=[0,.72,.19,.48][level%4];weak.value=dip.value=1
  const i=world.exit,j=dirs.findIndex((d,k)=>world.links[i]>>k&1)
  green.value.set(S*X(i),1.5,S*Z(i))
  door.rotation.y=(1-j)*Math.PI/2
  door.position.set(green.value.x-1.30*Math.sin(door.rotation.y),1.22,green.value.z-1.30*Math.cos(door.rotation.y))
- scene.add(door)
+ scene.add(door,visitor)
  x=0;z=2.6;heading=.25;pitch=-.045;steps=travel=0;marks=[[x,z]]
  routes()
  number=String(level).padStart(2,'0')
  $('label').textContent='LEVEL '+number+'   /   '+seed.toString(16).padStart(8,'0')
  map.hidden=true;tip.textContent='';render()
 }
-let audio,bus,sound=true
-function hum(){
- if(!audio){
-   audio=new AudioContext();bus=audio.createGain();bus.connect(audio.destination)
-   for(const hz of [59.9,120,120.45,241]){
-     const wave=audio.createOscillator(),g=audio.createGain()
-     wave.frequency.value=hz;g.gain.value=hz===241?.006:.023;wave.connect(g).connect(bus);wave.start()
+function descend(n){
+ level+=n;cue('level');generate();fade=1
+}
+function passage(t){
+ const along=(x-t.x)*dx[t.dir]+(z-t.z)*dz[t.dir]
+ const cross=(x-t.x)*dz[t.dir]-(z-t.z)*dx[t.dir]
+ return along<=.08&&along>-1.9&&Math.abs(cross)<1.32
+}
+function approach(){
+ if(Math.abs(pitch)>.54)return
+ const a=-Math.sin(heading),b=-Math.cos(heading)
+ let dist=.35
+ while(dist<5.4&&free(x+dist*a,z+dist*b,.32))dist+=.15
+ if(dist<2.35)return
+ encounter={age:0,x,z,a,b,reach:dist-.38,fast:Math.random()<.48}
+ visitor.rotation.y=heading
+ cue('sting')
+}
+function events(dt){
+ const cell=id(Math.round(x/S),Math.round(z/S)),t=world.steps.get(cell)
+ let hint=0,pan=0
+ target=null
+ for(const s of world.secrets){
+   if(s.opening){
+     if(s.rise<s.height){
+       const prev=s.rise
+       s.rise=Math.min(s.height,s.rise+dt*1.98)
+       s.panel.position.y=s.rise
+       if(s.rise>=s.height)s.panel.visible=false
+       if(prev<2&&s.rise>=2)routes()
+     }
+   }else{
+     if(passage(s))target=s
+     const u=s.x-x,v=s.z-z,d=Math.hypot(u,v)
+     const strength=(1-d/5)*(cell===s.entry||dirs.some((a,j)=>cell+a===s.entry&&(world.links[cell]>>j&1))?1:.18)
+     if(strength>hint){
+       hint=strength
+       pan=clamp((Math.cos(heading)*u-Math.sin(heading)*v)/Math.max(d,1),-.92,.92)
+     }
    }
  }
- audio.resume();bus.gain.value=sound?1:0
-}
-function foot(){
- const wave=audio.createOscillator(),g=audio.createGain(),t=audio.currentTime
- wave.type='triangle';wave.frequency.setValueAtTime(104,t);wave.frequency.exponentialRampToValueAtTime(34,t+.14)
- g.gain.setValueAtTime(.065,t);g.gain.exponentialRampToValueAtTime(.0001,t+.15)
- wave.connect(g).connect(bus);wave.start();wave.stop(t+.16)
+ sink=0
+ if(t&&t.opening){
+   const u=(x-X(cell)*S)*dx[t.face]+(z-Z(cell)*S)*dz[t.face]
+   sink=clamp((1.4+u)*.56,0,1.4)
+   if(u>.81){descend(t.skip);return}
+ }
+ const dark=darkness(x,z)
+ updateSound(dt,dark,hint,scares,pan)
+ if(flicker){
+   blinkIn-=dt;blinkAge+=dt
+   if(blinkIn<=0){
+     blinkAge=0;blinkIn=3.7+Math.random()*6.5
+     if(dark<.7)cue('flicker')
+   }
+   weak.value=1-.86*Math.max(0,1-Math.abs(blinkAge-.14)/.14,1-Math.abs(blinkAge-.54)/.21)
+ }
+ if(fade>0)fade=Math.max(0,fade-dt*1.24)
+ dip.value=1-fade
+ if(scares&&map.hidden){
+   delay-=dt*(1+.63*dark)
+   if(delay<=0&&!target&&!t&&!encounter){
+     approach();delay=encounter?39+Math.random()*44:1.1
+   }
+   for(const p of world.props)if(!p.rang&&p.type===0&&Math.hypot(p.x-x,p.z-z)<3.2){
+     p.rang=true;cue('phone')
+   }
+ }
+ if(encounter){
+   const e=encounter;e.age+=dt
+   const f=e.age/(e.fast?.86:1.72)
+   const u=e.reach-(e.fast?(e.reach-.79)*Math.pow(f,3):0)
+   visitor.position.set(e.x+u*e.a,0,e.z+u*e.b)
+   visitor.rotation.z=.046*Math.sin(f*8)
+   visitor.visible=f<1&&map.hidden
+   if(flicker)dip.value*=.41+.59*Math.min(1,f*5)
+   if(f>=1)encounter=null
+ }
+ tip.textContent=near()?'E   DESCEND TO NEXT FLOOR':target?'E   PRESS THE SEAM':t?'WALK DOWN  /  LEVEL '+(level+t.skip):''
 }
 function pause(){
  active=false;keys={};menu.hidden=false;map.hidden=hud.hidden=true;tip.textContent=''
- $('play').textContent='Resume →';if(audio)audio.suspend()
+ $('play').textContent='Resume →';pauseSound()
  if(document.pointerLockElement)document.exitPointerLock()
 }
 function start(){
- active=true;menu.hidden=true;hud.hidden=false;hum()
+ active=true;menu.hidden=true;hud.hidden=false;startSound(sound)
  canvas.requestPointerLock?.()?.catch(()=>{})
 }
 $('play').onclick=start
@@ -293,7 +278,10 @@ onkeydown=e=>{
  if(k==='KeyF')torch.value=1-torch.value
  if(k==='KeyM')map.hidden=!map.hidden
  if(k==='KeyH'){help=!help;map.hidden=false}
- if(k==='KeyE'&&near()){level++;generate()}
+ if(k==='KeyE'){
+   if(near())descend(1)
+   else if(target&&!target.opening){target.opening=true;cue('secret')}
+ }
 }
 onkeyup=e=>keys[e.code]=0
 // Any straight sightline through a grid crosses cells monotonically.
@@ -321,7 +309,7 @@ function visibility(){
 }
 function render(){
  visibility()
- cam.position.set(x,1.58+.024*Math.sin(steps*7),z)
+ cam.position.set(x,1.58-sink+.024*Math.sin(steps*7),z)
  cam.rotation.set(pitch,heading,0,'YXZ')
  renderer.render(scene,cam)
 }
@@ -330,7 +318,7 @@ function tick(time){
  requestAnimationFrame(tick)
  const dt=Math.min(.07,(time-prev)/1000);prev=time
  if(!active)return
- clock.value=time*.001
+ clock.value+=dt
  const key=k=>keys[k]||0
  heading+=(key('ArrowLeft')-key('ArrowRight'))*dt*2
  pitch=clamp(pitch+(key('ArrowUp')-key('ArrowDown'))*dt*1.4,-1.48,1.48)
@@ -341,11 +329,12 @@ function tick(time){
   const oldX=x,oldZ=z
   for(let i=0;i<3;i++){if(free(x+dx,z))x+=dx;if(free(x,z+dz))z+=dz}
   const len=Math.hypot(x-oldX,z-oldZ);steps+=len;travel+=len
-  if(travel>.86){travel=0;foot();marks.push([x,z]);if(marks.length>5000)marks.shift()}
+  if(travel>.86){travel=0;foot(key("ShiftLeft")||key("ShiftRight"));marks.push([x,z]);if(marks.length>5000)marks.shift()}
  }
- hud.textContent='LEVEL '+number+'  /  '+Math.floor(steps)+' M   ·   M MAP'+(torch.value?'   ·   LIGHT ON':'')
- tip.textContent=near()?'E   DESCEND TO NEXT FLOOR':''
+ const status='LEVEL '+number+'  /  '+Math.floor(steps)+' M   ·   M MAP'+(torch.value?'   ·   LIGHT ON':'')
+ if(hud.textContent!==status)hud.textContent=status
+ events(dt)
  if(!map.hidden)drawMap()
  render()
 }
-model().then(()=>{generate();$('play').disabled=$('new').disabled=false;requestAnimationFrame(tick)}).catch(e=>{$('label').textContent='Load failed · '+e.message;console.error(e)})
+model().then(()=>{visitor=makeVisitor(parts(maps,authored));generate();$('play').disabled=$('new').disabled=false;requestAnimationFrame(tick)}).catch(e=>{$('label').textContent='Load failed · '+e.message;console.error(e)})
