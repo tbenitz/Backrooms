@@ -1,5 +1,5 @@
-import * as T from './lib/three.js?v=2'
-import {N,S,X,Z,gates} from './layout.mjs?v=2'
+import * as T from './lib/three.js?v=3'
+import {N,S,X,Z,gates} from './layout.mjs?v=3'
 
 // One small CPU light bake per floor. Each working troffer casts rays on the
 // footprint of the walls. Store separate low and high irradiance, the weak
@@ -9,7 +9,14 @@ export const field=new T.DataTexture(new Uint8Array(W*W*4),W,W)
 field.magFilter=field.minFilter=T.LinearFilter
 export const spill=new T.DataTexture(new Uint8Array(W*W*4),W,W)
 spill.magFilter=spill.minFilter=T.LinearFilter
+let activeTheme=0
+export function applyLighting(theme,low,reflected){
+ activeTheme=theme
+ field.image.data=low;spill.image.data=reflected
+ field.needsUpdate=spill.needsUpdate=true
+}
 export function bake(world,blocks){
+ activeTheme=world.theme
  const occupied=new Uint8Array(W*W),ao=new Float32Array(W*W)
  const rgb=new Float32Array(W*W*3),out=field.image.data
  for(let [a,b,c,d,soft] of blocks){
@@ -76,7 +83,7 @@ export function bake(world,blocks){
  spill.needsUpdate=field.needsUpdate=true
 }
 export function darkness(x,z){
- if(Math.max(Math.abs(x),Math.abs(z))<12.6)return .07
+ if(!activeTheme&&Math.max(Math.abs(x),Math.abs(z))<12.6)return .07
  const i=Math.floor(x*R+W/2)+W*Math.floor(z*R+W/2)
  return 1-(field.image.data[i*4]||0)/255
 }

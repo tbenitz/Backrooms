@@ -1,6 +1,9 @@
-import * as T from './lib/three.js?v=2'
-import {field,spill} from './light.js'
-import {N,S} from './layout.mjs?v=2'
+import {finishes} from './finishes.js?v=3'
+export const building={value:0},passMirror={value:0},mirrorMap={value:null},waterline={value:0}
+export const wake={value:new T.Vector3(0,0,21)},oldWake={value:new T.Vector3(0,0,21)},resolution={value:new T.Vector2()}
+import * as T from './lib/three.js?v=3'
+import {field,spill} from './light.js?v=3'
+import {N,S} from './layout.mjs?v=3'
 export const clock={value:0},torch={value:0},green={value:new T.Vector3()},weak={value:1},dip={value:1},palette={value:0}
 const vertex=`
  varying vec3 v;
@@ -31,7 +34,7 @@ function grainMap(){
 }
 const noise=grainMap()
 export function surface(mode,tex,maps=[]){
- const uniforms={clock,torch,green,weak,dip,palette,atlas:{value:tex},field:{value:field},spill:{value:spill},noiseMap:{value:noise},
+ const uniforms={building,passMirror,mirrorMap,waterline,wake,oldWake,resolution,clock,torch,green,weak,dip,palette,atlas:{value:tex},field:{value:field},spill:{value:spill},noiseMap:{value:noise},
    rug:{value:maps[3]},trim:{value:maps[2]},tiles:{value:maps[4]}}
  return new T.ShaderMaterial({side:T.DoubleSide,uniforms,vertexShader:vertex,
  defines:mode===4?{ITEMS:1,MODE:mode}:{MODE:mode},fragmentShader:`
@@ -47,7 +50,9 @@ export function surface(mode,tex,maps=[]){
  vec2 mirrorUV(vec2 p){return abs(fract(.5*p)*2.-1.);}
  float hash(vec2 p){vec3 q=fract(p.xyx*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
  vec4 lightAt(vec2 p){return texture2D(field,p/${(N*S).toFixed(2)}+.5);}
+ ${finishes}
  void main(){
+   if(passMirror>.5&&v.y<waterline+.002)discard;
    vec3 eye=(viewMatrix*vec4(v,1.)).xyz;
    float d=length(eye);
    vec3 c;
@@ -85,6 +90,8 @@ export function surface(mode,tex,maps=[]){
       c*=.58+.42*smoothstep(.0,.34,v.y);
       c+=base.rgb*base.a*(.91+.09*sin(clock*22.+v.y*450.));
       if(base.a>.35)c+=vec3(.08*hash(vec2(floor(v.y*150.),floor(clock*18.))));
+      if(building==1.)c*=vec3(.885,1.,1.2);
+      if(building==3.)c*=vec3(.67,.76,.94);
       if(abs(base.a-.52)<.003){
         float roll=fract(clock*.37-v.y*1.67);
         c*=.83+.13*hash(floor(gl_FragCoord.xy)+floor(clock*20.))+.11*cos(v.y*750.);
@@ -99,7 +106,10 @@ export function surface(mode,tex,maps=[]){
       float grime=texture2D(noiseMap,uv*.019).g*.42+texture2D(noiseMap,uv*.005).b*.58;
       float stain=max(0.,grime-.56);
       vec2 local=mod(v.xz+1.4,2.8)-1.4;
-      if(kind<.5){
+      if(building>.5&&(kind<5.5||kind>8.5)){
+        c=otherRoom(kind,v,n,uv,height,local,light,high,irradiance.a,eye);
+        if(kind<.5&&building==1.)shine=.38;
+      }else if(kind<.5){
         vec2 tap=vec2(.103,.68)+mirrorUV(uv/7.)*vec2(.394,.231);
         c=texture2D(rug,tap).rgb*vec3(1.48,1.47,1.38)+vec3(.046,.038,.02);
         float nap=texture2D(noiseMap,uv*.19).b-.5;
@@ -168,7 +178,8 @@ export function surface(mode,tex,maps=[]){
    c+=torch*beam*(.65*c+vec3(.385,.36,.28))*shine/(1.+.042*d*d);
    c+=vec3(.04,.48,.25)*exp(-1.15*distance(v,green));
    c*=mix(vec3(1.),vec3(.88,.967,1.13),palette);
-   c=mix(c,vec3(.105,.093,.055),smoothstep(6.,40.,d));
+   vec3 haze=building==1.?vec3(.46,.701,.752):building==3.?vec3(.071,.093,.118):building==4.?vec3(.22,.115,.056):vec3(.105,.093,.055);
+   c=mix(c,haze,smoothstep(6.,building==1.?47.:40.,d));
    c=c*dip+vec3((hash(gl_FragCoord.xy+floor(clock*14.))-.5)*.019);
    gl_FragColor=vec4(c,1.);
  }`})

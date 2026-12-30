@@ -1,5 +1,6 @@
 import { strict as assert } from 'node:assert'
 import { layout, gates, hub, dirs, N } from '../layout.mjs'
+import { furnish } from '../floors.mjs'
 import { dress } from '../dress.mjs'
 
 function reachable(w, sealed) {
@@ -19,7 +20,7 @@ function reachable(w, sealed) {
 
 for (let n=0; n<100; n++) {
   const seed = Math.imul(n, 2654435761) >>> 0
-  const w = dress(layout(seed), seed, n%7, 8)
+  const w = furnish(dress(layout(seed), seed, n, 8), seed, n)
   const hidden = new Set()
   assert.equal(reachable(w, hidden).size, N*N)
   assert(w.secrets.length >= 4)
@@ -41,6 +42,12 @@ for (let n=0; n<100; n++) {
     assert(!hub(p.i + dirs[p.j]))
     assert(!(w.links[p.i] >> p.j & 1))
   }
+  for (const p of w.fixtures) {
+    assert(floor.has(p.i))
+    assert(!(w.links[p.i] >> p.j & 1))
+  }
+  assert(w.props.length>=8)
+  assert.equal(w.theme,n%6)
   assert(w.lamps.includes(2) && w.dark.includes(1))
 }
 console.log('100 floor layouts passed')

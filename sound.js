@@ -1,6 +1,18 @@
 // Everything, including the room's short, muffled echoes, lives in one graph.
 // Loops survive a pause. Every one-shot owns its nodes until its source ends.
 let ac, master, room, noise, hum, fan, pressure, wire
+// Surface, dry-step level, reflection gain, decay, cutoff, mains, air, low bed.
+const spaces = [
+  [0,.34,.10,.19,1250,1.00,1.0,1.0], // offices
+  [1,.30,.35,.57,3250,.24,1.5,.62], // pool
+  [0,.31,.14,.30,1680,.44,.5,.73], // hotel
+  [2,.37,.28,.53,2370,.62,1.4,1.12], // garage
+  [3,.32,.30,.45,2940,.69,1.9,1.08], // plant
+  [4,.39,.13,.24,1430,.28,.4,.86] // archive
+]
+let theme=0, bank, loading, nextFoot=0, nextPursuer=0
+let chaseBus, chasePan, chaseNext=0, chasing=false, pace=0
+const layers=[], taps=[], lastClip=new Int8Array(5).fill(-1)
 let audible = false, paused = true, left = false, inDark = false
 let eventIn = 8, chordIn = 3, hintIn = 0, sampleIn = 0, chord = 0, last = -1
 const voices = new Set(), cooldown = new Map()
@@ -32,8 +44,10 @@ function build() {
     const tap = ac.createDelay(.25), damp = filter('lowpass',1380,.6)
     tap.delayTime.value = sec
     const out = ac.createStereoPanner(); out.pan.value = pan
-    room.connect(tap).connect(damp).connect(gain(.21)).connect(out).connect(limit)
-    damp.connect(gain(.31)).connect(tap)
+    const wet=gain(.1), feedback=gain(.19)
+    room.connect(tap).connect(damp).connect(wet).connect(out).connect(limit)
+    damp.connect(feedback).connect(tap)
+    taps.push({wet,damp,feedback})
   }
   // A pair of nearly matched ballasts beats slowly against the air handler.
   function loop(type,hz,vol,pan) {
@@ -50,6 +64,42 @@ function build() {
   fan = loop('noise',930,.09,.1)
   pressure = loop('sine',54.9,0,-.12)
   wire = loop('sine',329.1,0,.25)
+  // Fixed beds blend over a doorway transition. Pool hiss, distant boilers,
+  // pipe resonance, transformer noise and the archive's slow beating tone.
+  for(const [type,hz,pan] of [['triangle',179.9,.2],['noise',1810,-.28],['sine',92,.26],
+    ['triangle',73.4,-.35],['triangle',166.8,.26],['sine',121.6,-.2]])
+    layers.push(loop(type,hz,0,pan))
+  chaseBus=gain(0); chasePan=ac.createStereoPanner()
+  chaseBus.connect(chasePan).connect(room)
+  for(const hz of [65.1,66.9,97.72]){
+    const voice=source('triangle',hz)
+    voice.connect(chaseBus); voice.start()
+  }
+  setAmbience(theme)
+}
+export function setAmbience(number) {
+  theme=spaces[number]?number:0
+  if(!ac)return
+  const [,,amount,decay,cutoff]=spaces[theme]
+  for(const {wet,damp,feedback} of taps){
+    target(wet,amount,.42)
+    target(feedback,decay,.39)
+    damp.frequency.setTargetAtTime(cutoff,ac.currentTime,.5)
+  }
+  layers.forEach((g,i)=>target(g,i===theme?[.009,.038,.021,.022,.024,.014][i]:0,.5))
+  eventIn=rnd(7,13)
+  chordIn=2
+  pursuit(0,0,false)
+}
+async function prepareFootsteps(){
+  if(bank||loading)return
+  loading=true
+  try {
+    const response=await fetch(new URL('./audio/steps.ogg',import.meta.url))
+    if(!response.ok)throw Error(response.status)
+    bank=await ac.decodeAudioData(await response.arrayBuffer())
+  } catch(error) { console.warn('Footstep recordings unavailable',error) }
+  finally { loading=false }
 }
 export function startSound(on) {
   if(!ac && on) {
@@ -60,14 +110,17 @@ export function startSound(on) {
   if(!on) {
     master.gain.cancelScheduledValues(ac.currentTime)
     master.gain.value = 0
+    pursuit(0,0,false)
     for(const v of voices) v.stop()
     ac.suspend().catch(()=>{})
     return
   }
+  prepareFootsteps()
   ac.resume().catch(()=>{})
   target(master,.7,.07)
 }
 export function silenceEvents() {
+  pursuit(0,0,false)
   for(const v of voices)v.stop()
   eventIn=rnd(7,14); chordIn=2
 }
@@ -100,12 +153,55 @@ function play(type,hz,end,amp,len,attack,pan=0,offset=0,q=1.6) {
   else s.start(t)
   s.stop(t+len+.01)
 }
+// No synthetic substitutes. One local bank holds six separate recordings
+// per material. Buffer offsets and clip duration refer to unpitched samples.
+function step(surface,volume,pan,speed,delay=0,cutoff=13000) {
+  if(!bank || voices.size>=48)return
+  const sample=ac.createBufferSource(), g=gain(volume), p=ac.createStereoPanner()
+  const low=filter('lowpass',Math.min(cutoff,ac.sampleRate*.45),.71)
+  const prev=lastClip[surface], clip=(prev+1+Math.floor(rnd(0,5)))%6
+  lastClip[surface]=clip
+  p.pan.value=pan
+  sample.buffer=bank;sample.playbackRate.value=speed
+  sample.connect(low).connect(g).connect(p).connect(room)
+  voices.add(sample)
+  sample.onended=()=>{
+    sample.disconnect(); low.disconnect(); g.disconnect(); p.disconnect()
+    voices.delete(sample)
+  }
+  sample.start(ac.currentTime+delay,(surface*6+clip)*.52,.5)
+}
 export function foot(running) {
-  if(!audible||paused) return
+  if(!audible||paused||ac.currentTime<nextFoot) return
+  nextFoot=ac.currentTime+.16
   left=!left
-  const pan = left ? -.18 : .18, v = running?1.35:1
-  play('noise',rnd(1200,1700),340,.11*v,.31,.035,pan,.018,.8)
-  play('sine',rnd(105,127),47,.054*v,.20,.012,pan)
+  const [surface,v]=spaces[theme], level=v*rnd(.91,1.06)*(running?1.26:1)
+  const pan=(left?-.14:.14)+rnd(-.025,.025), rate=(running?1.10:.98)*rnd(.94,1.05)
+  step(surface,level,pan,rate)
+  if(theme===2)step(4,level*.35,pan,rate*.93,.009,1820)
+  if(theme===4)step(2,level*.44,pan,rate*.95,.013,2700)
+}
+export function pursuit(intensity,pan,stepped) {
+  if(!ac||!chaseBus)return
+  const t=ac.currentTime, value=audible&&!paused?Math.min(1,Math.max(0,intensity)):0
+  if(value===0){
+    if(chasing) target(chaseBus,0,.14)
+    chasing=false
+    return
+  }
+  pan=Math.min(1,Math.max(-1,pan))
+  if(!chasing||t>=chaseNext){
+    chasing=true;chaseNext=t+.06
+    target(chaseBus,.037*value,.085)
+    chasePan.pan.setTargetAtTime(pan,t,.06)
+  }
+  if(stepped&&t>=nextPursuer){
+    nextPursuer=t+.145
+    const cutoff=700+value*5000, amp=(.10+value*.39)*rnd(.95,1.05)
+    step(spaces[theme][0],amp,pan,rnd(.62,.76),0,cutoff)
+    // Asymmetrical, dragging gait to distinguish it from the player's.
+    if(pace++%3===1)step(spaces[theme][0],amp*.42,pan,.53,.102,cutoff*.57)
+  }
 }
 function knock(pan,at,vol) {
   play('triangle',rnd(192,209),135,vol,.37,.003,pan,at)
@@ -166,8 +262,7 @@ function incident() {
       break
     case 2: // a second gait crosses the next room
       for(let i=0;i<6;i++){
-        play('noise',950,330,.085,.33,.05,p*(1-i*.4),i*.415,.65)
-        play('sine',110,54,.029,.19,.013,p*(1-i*.4),i*.415)
+        step(spaces[theme][0],.16,p*(1-i*.4),rnd(.83,.92),i*.415,1740)
       }
       break
     case 3:
@@ -184,9 +279,10 @@ export function updateSound(dt,darkness,nearSecret,scares,pan=0) {
   sampleIn-=dt; hintIn-=dt
   if(sampleIn<=0) {
     sampleIn=.12
-    target(hum,.026-.021*darkness,.24)
-    target(fan,.078+.046*darkness,.5)
-    target(pressure,.014+.058*darkness,.83)
+    const [,,,,,mains,air,rumble]=spaces[theme]
+    target(hum,(.026-.021*darkness)*mains,.31)
+    target(fan,(.078+.046*darkness)*air,.5)
+    target(pressure,(.014+.058*darkness)*rumble,.83)
     target(wire,.001+.019*nearSecret,.34)
   }
   if(nearSecret>.24&&hintIn<=0) {

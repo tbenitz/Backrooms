@@ -1,21 +1,33 @@
-import {startSound,pauseSound,silenceEvents,foot,cue,updateSound} from './sound.js'
-import {dress,dx,dz} from './dress.mjs'
-import {build,parts} from './architecture.js'
-import {surface,clock,torch,green,weak,dip,palette} from './surfaces.js'
-import {darkness} from './light.js'
-import {names} from './props.js'
-import {makeVisitor} from './apparition.js'
-import * as T from './lib/three.js?v=2'
-import {layout,dirs,N,H,S,hub,id,X,Z,gates} from './layout.mjs?v=2'
+import {stage} from './stage.js?v=3'
+import {floors,themeFor} from './floors.mjs?v=3'
+import {createHunt} from './hunt.js?v=3'
+import {setAmbience,pursuit} from './sound.js?v=3'
+import {building,mirrorMap,passMirror,waterline,resolution,wake,oldWake} from './surfaces.js?v=3'
+import {startSound,pauseSound,silenceEvents,foot,cue,updateSound} from './sound.js?v=3'
+import {dx,dz} from './dress.mjs?v=3'
+import {build,parts} from './architecture.js?v=3'
+import {surface,clock,torch,green,weak,dip,palette} from './surfaces.js?v=3'
+import {darkness,applyLighting} from './light.js?v=3'
+import {makeVisitor} from './apparition.js?v=3'
+import * as T from './lib/three.js?v=3'
+import {dirs,N,H,S,hub,id,X,Z,gates} from './layout.mjs?v=3'
 const $=s=>document.getElementById(s),menu=$('menu'),canvas=$('view'),map=$('map'),hud=$('hud'),tip=$('tip')
 const renderer=new T.WebGLRenderer({canvas,antialias:false}),cam=new T.PerspectiveCamera(76,1,.035,65)
 cam.rotation.order='YXZ'
+const mirror=new T.PerspectiveCamera(76,1,.035,65),targetMap=new T.WebGLRenderTarget(1,1)
+let gameReady=false,quality=1,totalTime=0,frames=0
 function resize(){
- const s=Math.min(1.5,devicePixelRatio,Math.sqrt(1400000/(innerWidth*innerHeight)))
+ const s=Math.min(1.5,devicePixelRatio,quality*Math.sqrt(1130000/(innerWidth*innerHeight)))
  renderer.setSize(innerWidth*s,innerHeight*s,false);cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix()
+ mirror.aspect=cam.aspect;mirror.updateProjectionMatrix()
+ resolution.value.set(canvas.width,canvas.height)
+ targetMap.setSize(Math.ceil(canvas.width*.52),Math.ceil(canvas.height*.52))
+ if(gameReady&&!active)render()
 }
 resize();onresize=resize
-let scene,world,seed,level=0,x,z,heading,pitch,steps,travel,active=false,help=false,keys={},blocks=[],walls=[],meshes=[],maps,authored=[],segments=[]
+const startLevel=Number(new URLSearchParams(location.search).get('floor'))
+let theme=0,home=[],hunt,material,transfer=null
+let scene,world,seed,level=Number.isInteger(startLevel)&&floors[startLevel]?startLevel:0,x,z,heading,pitch,steps,travel,active=false,help=false,keys={},blocks=[],walls=[],meshes=[],maps,authored=[],segments=[]
 // Read the supplied GLB's static mesh accessors and baked texture atlases.
 async function model(){
  const res=await fetch('./original_backrooms%20(1).glb')
@@ -60,7 +72,7 @@ async function model(){
      }else part(lo,hi)
    }
  }
- visit(0,new T.Matrix4())
+ visit(0,new T.Matrix4());home=segments
 }
 // Capsule footprint tested against generated wall bounds and authored wall slices.
 const clamp=(x,a,b)=>Math.max(a,Math.min(x,b))
@@ -149,48 +161,143 @@ pen.fillStyle='#112318';pen.font='bold 45px monospace';pen.fillText('EXIT ↓',4
 pen.fillStyle='#131e1b';pen.fillRect(22,102,212,55);pen.fillStyle='#baffd4';pen.fillRect(36,118,184,25);pen.fillRect(23,275,210,15)
 const texture=new T.CanvasTexture(sign);texture.colorSpace=T.SRGBColorSpace
 const door=new T.Mesh(new T.PlaneGeometry(1.22,2.44),new T.MeshBasicMaterial({map:texture,side:T.DoubleSide}))
-let number,dispose,visitor,encounter,delay,blinkIn,blinkAge,target,sink=0,fade=0
+let number,dispose,visitor,encounter,delay,blinkIn,blinkAge,target,sink=0
 let sound=true,scares=true,flicker=true
-$('scares').onclick=()=>{$('scares').textContent=(scares=!scares)?'Scares on':'Scares off';if(visitor)visitor.visible=false;encounter=null;if(!scares)silenceEvents()}
+$('scares').onclick=()=>{$('scares').textContent=(scares=!scares)?'Scares on':'Scares off';if(visitor)visitor.visible=false;encounter=null;hunt?.reset();if(!scares)silenceEvents()}
 $('flicker').onclick=()=>{$('flicker').textContent=(flicker=!flicker)?'Flicker on':'Flicker off';weak.value=1;dip.value=1}
 
+let worker,scheduled=null,prepared=null,canPrepare=true
+const randomSeed=()=>crypto.getRandomValues(new Uint32Array(1))[0]
+function cancelStage(){
+ worker?.terminate();worker=null;scheduled=null;prepared=null
+}
+function prefetch(n){
+ if(!canPrepare||scheduled===n)return
+ cancelStage()
+ try{
+   const job=worker=new Worker(new URL('./stage.js?v=3',import.meta.url),{type:'module'})
+   scheduled=n
+   job.onmessage=({data})=>{
+     if(job!==worker)return
+     prepared=data;job.terminate();worker=null
+   }
+   job.onerror=()=>{if(job===worker){canPrepare=false;cancelStage()}}
+   job.postMessage({level:n,seed:randomSeed()})
+ }catch{canPrepare=false;cancelStage()}
+}
 function generate(){
- seed=crypto.getRandomValues(new Uint32Array(1))[0]
- world=dress(layout(seed),seed,level,names.length)
+ const cached=prepared?.level===level?prepared:null
+ cancelStage()
+ seed=cached?.seed??randomSeed()
+ theme=themeFor(level)
+ building.value=theme;waterline.value=theme===1?.24:0
+ segments=theme?[]:home
+ cam.fov=76;cam.updateProjectionMatrix()
+ setAmbience(theme)
+ const room=cached?.room??stage(seed,level)
+ world=room.world
+ if(cached)applyLighting(theme,cached.low,cached.reflected)
+ hunt?.dispose()
  dispose?.()
- ;({scene,blocks,walls,meshes,dispose}=build(world,authored))
+ ;({scene,blocks,walls,meshes,dispose}=build(room,authored))
  indexBlocks()
  lastCell=-1;target=null;sink=0;encounter=null;visitor.visible=false
- fade=0;delay=12+Math.random()*9;blinkIn=3;blinkAge=5
- palette.value=[0,.72,.19,.48][level%4];weak.value=dip.value=1
+ delay=4+Math.random()*2;blinkIn=3;blinkAge=5
+ palette.value=level<6?0:Math.min(.61,(level%13)*.05);weak.value=dip.value=1
  const i=world.exit,j=dirs.findIndex((d,k)=>world.links[i]>>k&1)
  green.value.set(S*X(i),1.5,S*Z(i))
  door.rotation.y=(1-j)*Math.PI/2
  door.position.set(green.value.x-1.30*Math.sin(door.rotation.y),1.22,green.value.z-1.30*Math.cos(door.rotation.y))
  scene.add(door,visitor)
- x=0;z=2.6;heading=.25;pitch=-.045;steps=travel=0;marks=[[x,z]]
+ resetPosition()
+ hunt=createHunt({scene,theme,material,free,grid:()=>next,W,mid,idx})
  routes()
  number=String(level).padStart(2,'0')
- $('label').textContent='LEVEL '+number+'   /   '+seed.toString(16).padStart(8,'0')
+ $('label').textContent='LEVEL '+number+'   /   '+floors[theme][0]
+ $('floor').value=theme
+ $('intro').textContent=floors[theme][1]
+ $('play').textContent='Enter floor →'
  map.hidden=true;tip.textContent='';render()
+ if(active)prefetch(level+1)
 }
+function resetPosition(){
+ x=0;z=theme?9.28:2.6;heading=theme?.094:.25;pitch=theme===1?-.11:-.045
+ steps=travel=sink=0;marks=[[x,z]]
+ wake.value.set(0,0,50);oldWake.value.copy(wake.value)
+}
+const oldFrame=$('old'),notice=$('notice')
+let overlay=null,card=null
+function announce(text){
+ notice.textContent=text
+ card?.cancel()
+ card=notice.animate([{opacity:0,transform:'translateY(7px)'},{opacity:1,transform:'none',offset:.2},{opacity:1,offset:.68},{opacity:0}],{duration:2850})
+}
+// Carry the old view across the threshold. Animate the captured frame on
+// the compositor while the next room's mesh batches and light map are attached.
 function descend(n){
- level+=n;cue('level');generate();fade=1
+ if(transfer)return
+ const caught=n===0
+ transfer={age:0,n,caught}
+ map.hidden=true;tip.textContent=''
+ visitor.visible=false;encounter=null
+ pursuit(0,0,false)
+ cue(caught?'sting':'level')
 }
+function cross(dt){
+ const tr=transfer
+ tr.age+=dt
+ if(tr.age<.34){
+   const k=Math.min(1,tr.age/.34)
+   cam.fov=76+(tr.caught?-7:8)*k*k;cam.updateProjectionMatrix()
+   if(!tr.caught)sink+=dt*.35
+   render();return
+ }
+ if(!tr.switched){
+   tr.switched=true
+   render()
+   oldFrame.width=canvas.width;oldFrame.height=canvas.height
+   oldFrame.getContext('2d').drawImage(canvas,0,0)
+   overlay?.cancel();oldFrame.hidden=false
+   overlay=oldFrame.animate([{transform:'scale(1)',filter:'blur(0px)',opacity:1},{transform:'scale(1.13)',filter:'blur(4px)',opacity:.97,offset:.34},{transform:'scale(1.28)',filter:'blur(10px)',opacity:0}],{duration:1100,fill:'forwards'})
+   overlay.onfinish=()=>oldFrame.hidden=true
+   if(tr.caught){
+     resetPosition();hunt.reset();delay=12;target=null
+     announce('CAUGHT   /   Back at the entrance')
+   }else{
+     level+=tr.n;generate()
+     announce('LEVEL '+number+'   /   '+floors[theme][0])
+   }
+   cam.fov=76;cam.updateProjectionMatrix()
+   render()
+ }
+ if(tr.age>=.71)transfer=null
+}
+function selectFloor(n){
+ if(!gameReady)return
+ transfer=null;level=n;card?.cancel();overlay?.cancel();oldFrame.hidden=true;generate()
+}
+$('floor').onchange=()=>selectFloor(Number($('floor').value))
 function passage(t){
  const along=(x-t.x)*dx[t.dir]+(z-t.z)*dz[t.dir]
  const cross=(x-t.x)*dz[t.dir]-(z-t.z)*dx[t.dir]
  return along<=.08&&along>-1.9&&Math.abs(cross)<1.32
 }
 function approach(){
- if(Math.abs(pitch)>.54)return
- const a=-Math.sin(heading),b=-Math.cos(heading)
- let dist=.35
- while(dist<5.4&&free(x+dist*a,z+dist*b,.32))dist+=.15
- if(dist<2.35)return
- encounter={age:0,x,z,a,b,reach:dist-.38,fast:Math.random()<.48}
- visitor.rotation.y=heading
- cue('sting')
+ if(Math.abs(pitch)>.41)return
+ // Search a fan of rays for a sightline across the room. Nothing lunges
+ // into the camera. A watcher vanishes if the player closes the distance.
+ for(const angle of [.12,-.28,.38,-.11,0]){
+   const a=-Math.sin(heading+angle),b=-Math.cos(heading+angle)
+   let dist=.35
+   while(dist<19.7&&free(x+dist*a,z+dist*b,.29))dist+=.16
+   if(dist<10.7)continue
+   const u=dist-.64
+   visitor.position.set(x+u*a,0,z+u*b)
+   visitor.rotation.y=heading+angle
+   encounter={age:0}
+   cue('sting')
+   break
+ }
 }
 function events(dt){
  const cell=id(Math.round(x/S),Math.round(z/S)),t=world.steps.get(cell)
@@ -231,28 +338,33 @@ function events(dt){
    }
    weak.value=1-.86*Math.max(0,1-Math.abs(blinkAge-.14)/.14,1-Math.abs(blinkAge-.54)/.21)
  }
- if(fade>0)fade=Math.max(0,fade-dt*1.24)
- dip.value=1-fade
- if(scares&&map.hidden){
-   delay-=dt*(1+.63*dark)
-   if(delay<=0&&!target&&!t&&!encounter){
-     approach();delay=encounter?39+Math.random()*44:1.1
-   }
-   for(const p of world.props)if(!p.rang&&p.type===0&&Math.hypot(p.x-x,p.z-z)<3.2){
+ dip.value=1
+ for(const p of world.props){
+   const dist=Math.hypot(p.x-x,p.z-z)
+   // Only the supernatural tableaux vanish. Functional architecture stays put.
+   if(scares&&!p.rang&&p.type===0&&dist<12.5&&dist>6.2){
      p.rang=true;cue('phone')
+   }
+ }
+ if(scares){
+   const run=!!(keys.ShiftLeft||keys.ShiftRight)
+   const h=hunt.tick(dt,{x,z,heading,pitch,run,torch:torch.value,dark})
+   pursuit(h.intensity,h.pan,h.step)
+   if(h.caught){descend(0);return}
+   if(map.hidden&&h.intensity<.16)delay-=dt
+   if(delay<=0&&!target&&!t&&!encounter&&map.hidden&&h.intensity<.16){
+     approach();delay=encounter?53+Math.random()*34:1.6
    }
  }
  if(encounter){
    const e=encounter;e.age+=dt
-   const f=e.age/(e.fast?.86:1.72)
-   const u=e.reach-(e.fast?(e.reach-.79)*Math.pow(f,3):0)
-   visitor.position.set(e.x+u*e.a,0,e.z+u*e.b)
-   visitor.rotation.z=.046*Math.sin(f*8)
-   visitor.visible=f<1&&map.hidden
-   if(flicker)dip.value*=.41+.59*Math.min(1,f*5)
-   if(f>=1)encounter=null
+   const d=Math.hypot(x-visitor.position.x,z-visitor.position.z)
+   visitor.rotation.z=.033*Math.sin(e.age*3)
+   visitor.visible=d>8.25&&e.age<2.35&&map.hidden
+   if(flicker)dip.value*=.81+.19*Math.min(1,e.age*5)
+   if(!visitor.visible)encounter=null
  }
- tip.textContent=near()?'E   DESCEND TO NEXT FLOOR':target?'E   PRESS THE SEAM':t?'WALK DOWN  /  LEVEL '+(level+t.skip):''
+ tip.textContent=near()?'E   ENTER '+floors[themeFor(level+1)][0].toUpperCase():target?'E   PRESS THE SEAM':t?'STAIRS   /   '+floors[themeFor(level+t.skip)][0].toUpperCase():''
 }
 function pause(){
  active=false;keys={};menu.hidden=false;map.hidden=hud.hidden=true;tip.textContent=''
@@ -261,26 +373,28 @@ function pause(){
 }
 function start(){
  active=true;menu.hidden=true;hud.hidden=false;startSound(sound)
+ if(!scheduled)prefetch(level+1)
  canvas.requestPointerLock?.()?.catch(()=>{})
 }
 $('play').onclick=start
-$('new').onclick=()=>{level=0;generate();start()}
+$('new').onclick=()=>{selectFloor(level);start()}
 $('audio').onclick=()=>{$('audio').textContent=(sound=!sound)?'Sound on':'Sound off'}
 document.onpointerlockchange=()=>{if(!document.pointerLockElement&&active)pause()}
-onblur=pause
+onblur=()=>{if(active)pause()}
 canvas.onclick=()=>{if(active&&!document.pointerLockElement)canvas.requestPointerLock?.()?.catch(()=>{})}
-onmousemove=e=>{if(Math.abs(e.movementX)+Math.abs(e.movementY)>250)return;if(active&&(document.pointerLockElement||e.buttons)){heading-=e.movementX*.0022;pitch=clamp(pitch-e.movementY*.0022,-1.48,1.48)}}
+onmousemove=e=>{if(Math.abs(e.movementX)+Math.abs(e.movementY)>250)return;if(active&&!transfer&&(document.pointerLockElement||e.buttons)){heading-=e.movementX*.0022;pitch=clamp(pitch-e.movementY*.0022,-1.48,1.48)}}
 const near=()=>Math.hypot(x-green.value.x,z-green.value.z)<1.35
 onkeydown=e=>{
  if(!active)return
+ if(e.code==='Escape'){pause();return}
+ if(transfer)return
  const k=e.code;keys[k]=1;if(e.repeat)return
- if(k==='Escape')pause()
  if(k==='KeyF')torch.value=1-torch.value
  if(k==='KeyM')map.hidden=!map.hidden
  if(k==='KeyH'){help=!help;map.hidden=false}
  if(k==='KeyE'){
    if(near())descend(1)
-   else if(target&&!target.opening){target.opening=true;cue('secret')}
+   else if(target&&!target.opening){target.opening=true;cue('secret');prefetch(level+target.skip)}
  }
 }
 onkeyup=e=>keys[e.code]=0
@@ -302,39 +416,73 @@ function visibility(){
      if((world.links[i]>>j&1)&&!seen.has(to)&&radius(to)>radius(i)){seen.add(to);q.push(to)}
    })
  }
- for(const m of meshes)m.visible=visible.has(m.name)
+ for(const m of meshes)m.visible=m.cell==null?visible.has(m.name):seen.has(m.cell)
  const show=q.some(hub)
  for(const m of authored)m.visible=show
  door.visible=seen.has(world.exit)
 }
 function render(){
  visibility()
+ for(const p of world.props){
+   const d=(x-p.x)**2+(z-p.z)**2
+   p.mesh.visible=d>6.2**2&&d<40**2
+ }
  cam.position.set(x,1.58-sink+.024*Math.sin(steps*7),z)
  cam.rotation.set(pitch,heading,0,'YXZ')
+ // Planar reflection across the actual surface, clipped at the waterline.
+ if((theme===1||theme===3)&&cam.position.y>waterline.value+.03){
+   mirror.fov=cam.fov;mirror.updateProjectionMatrix()
+   mirror.position.set(x,2*waterline.value-cam.position.y,z)
+   mirror.rotation.set(-pitch,heading,0,'YXZ')
+   passMirror.value=1;mirrorMap.value=null
+   renderer.setRenderTarget(targetMap);renderer.render(scene,mirror)
+   renderer.setRenderTarget(null)
+   mirrorMap.value=targetMap.texture;passMirror.value=0
+ }else mirrorMap.value=null
  renderer.render(scene,cam)
 }
 let prev=0
 function tick(time){
  requestAnimationFrame(tick)
- const dt=Math.min(.07,(time-prev)/1000);prev=time
+ const elapsed=(time-prev)/1000,dt=Math.min(.07,elapsed);prev=time
+ // Reduce pixel work on sustained slow frames. Ignore tabs waking up and
+ // level loads. Ease back toward native resolution when the GPU catches up.
+ if(active&&!transfer&&elapsed>0&&elapsed<.32){
+   totalTime+=elapsed;frames++
+   if(totalTime>2.5&&frames>=20){
+     const rate=frames/totalTime,was=quality
+     if(rate<28)quality=Math.max(.62,quality-.12)
+     if(rate>53)quality=Math.min(1,quality+.06)
+     frames=totalTime=0
+     if(was!==quality)resize()
+   }
+ }
  if(!active)return
  clock.value+=dt
+ wake.value.z+=dt;oldWake.value.z+=dt
+ if(transfer){cross(dt);return}
  const key=k=>keys[k]||0
  heading+=(key('ArrowLeft')-key('ArrowRight'))*dt*2
  pitch=clamp(pitch+(key('ArrowUp')-key('ArrowDown'))*dt*1.4,-1.48,1.48)
  const a=key('KeyW')-key('KeyS'),b=key('KeyD')-key('KeyA')
  if(a||b){
-  const speed=dt*(key('ShiftLeft')||key('ShiftRight')?5.9:3.25)/Math.hypot(a,b)
+  const speed=dt*(theme===1?.88:1)*(key('ShiftLeft')||key('ShiftRight')?5.9:3.25)/Math.hypot(a,b)
   const dx=(b*Math.cos(heading)-a*Math.sin(heading))*speed/3,dz=(-a*Math.cos(heading)-b*Math.sin(heading))*speed/3
   const oldX=x,oldZ=z
   for(let i=0;i<3;i++){if(free(x+dx,z))x+=dx;if(free(x,z+dz))z+=dz}
   const len=Math.hypot(x-oldX,z-oldZ);steps+=len;travel+=len
-  if(travel>.86){travel=0;foot(key("ShiftLeft")||key("ShiftRight"));marks.push([x,z]);if(marks.length>5000)marks.shift()}
+  const run=key("ShiftLeft")||key("ShiftRight")
+  const stride=run?1.48:1.26
+  if(travel>=stride){
+    travel-=stride;foot(run)
+    if(theme===1){oldWake.value.copy(wake.value);wake.value.set(x,z,0)}
+    marks.push([x,z]);if(marks.length>5000)marks.shift()
+  }
  }
- const status='LEVEL '+number+'  /  '+Math.floor(steps)+' M   ·   M MAP'+(torch.value?'   ·   LIGHT ON':'')
+ const status='LEVEL '+number+'   '+floors[theme][0]+'  /  '+Math.floor(steps)+' M   ·   M MAP'+(torch.value?'   ·   LIGHT ON':'')
  if(hud.textContent!==status)hud.textContent=status
  events(dt)
  if(!map.hidden)drawMap()
  render()
 }
-model().then(()=>{visitor=makeVisitor(parts(maps,authored));generate();$('play').disabled=$('new').disabled=false;requestAnimationFrame(tick)}).catch(e=>{$('label').textContent='Load failed · '+e.message;console.error(e)})
+model().then(()=>{material=parts(maps,authored);visitor=makeVisitor(material);generate();gameReady=true;$('floor').disabled=false;$('play').disabled=$('new').disabled=false;requestAnimationFrame(tick)}).catch(e=>{$('label').textContent='Load failed · '+e.message;console.error(e)})
